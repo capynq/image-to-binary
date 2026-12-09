@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ComparisonCanvas } from './ComparisonCanvas'
+import { SPLIT_DEFAULT } from './comparisonGeometry'
 import type { ViewMode } from './comparisonGeometry'
 import { ExportPanel } from './export/ExportPanel'
 import { exportFilename } from './export/downloadName'
@@ -16,6 +17,8 @@ import type { ColorModeName, ColourRole, RenderModeName } from './processing/pro
 import type { StudioController } from './state/controller'
 import { IMPORT_ACCEPT, IMPORT_GUIDANCE, useImportFlow } from './useImportFlow'
 import { useStudio } from './useStudio'
+import { useStartupSource } from './useStartupSource'
+import type { StartupSource } from './startupSource'
 import { useAutoRender } from './useAutoRender'
 import { useDecodedFrames, useFrameClock } from './useFrameClock'
 import type { FramePlayback } from './useFrameClock'
@@ -107,11 +110,14 @@ export interface AppProps {
   readonly native: NativeFiles | null
   /** Present only inside the desktop shell; the menu bar's actions and enabled state. */
   readonly menu?: NativeMenu | null
+  /** Opened by itself while the studio is still empty; off unless the runtime passes one. */
+  readonly startup?: StartupSource | null
 }
 
-export default function App({ controller, native, menu = null }: AppProps) {
+export default function App({ controller, native, menu = null, startup = null }: AppProps) {
   const { snapshot } = useStudio(controller)
   const flow = useImportFlow(controller, native)
+  useStartupSource(startup, controller, flow.openPreset)
   const hintId = useId()
   const [themeChoice, setThemeChoice] = useState<ThemeChoice>(readThemeChoice)
   const [systemTheme, setSystemTheme] = useState<Theme>(currentSystemTheme)
@@ -150,6 +156,10 @@ export default function App({ controller, native, menu = null }: AppProps) {
   }, [theme])
 
   const hasSource = snapshot.metadata !== null
+  const initialSplit =
+    startup !== null && hasSource && flow.presetSource === snapshot.metadata
+      ? startup.split
+      : SPLIT_DEFAULT
   const isBusy = isBusyStatus(snapshot.status)
   const settings = snapshot.settings
 
@@ -209,7 +219,7 @@ export default function App({ controller, native, menu = null }: AppProps) {
   const clock = useFrameClock({
     animation: snapshot.animation,
     identity: snapshot.metadata,
-    ready: framesDecoded,
+    ready: framesDecoded && viewReady,
   })
   const frame = clock.frame
   const playback: FramePlayback | null =
@@ -542,6 +552,7 @@ export default function App({ controller, native, menu = null }: AppProps) {
                   artworkAlt="Binary artwork preview"
                   visible={viewReady}
                   playback={playback}
+                  initialSplit={initialSplit}
                 />
               </div>
             )}

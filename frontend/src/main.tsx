@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import { createBrowserRuntime, isNativeShell } from './runtime'
 import type { AppRuntime } from './runtime'
+import { STARTUP_DEMO } from './startupSource.constants'
+import type { StartupSource } from './startupSource'
 import './styles.css'
 
 const root = document.getElementById('root')
@@ -13,10 +15,10 @@ if (!root) {
 
 const studioRoot = createRoot(root)
 
-function show({ controller, native, menu }: AppRuntime): void {
+function show({ controller, native, menu }: AppRuntime, startup: StartupSource | null): void {
   studioRoot.render(
     <StrictMode>
-      <App controller={controller} native={native} menu={menu ?? null} />
+      <App controller={controller} native={native} menu={menu ?? null} startup={startup} />
     </StrictMode>,
   )
 }
@@ -31,8 +33,8 @@ function fail(error: unknown): void {
 
 if (isNativeShell()) {
   import('./nativeRuntime')
-    .then(({ createNativeRuntime }) => show(createNativeRuntime()))
+    .then(({ createNativeRuntime }) => show(createNativeRuntime(), null))
     .catch(fail)
 } else {
-  show(createBrowserRuntime())
+  show(createBrowserRuntime(), STARTUP_DEMO)
 }

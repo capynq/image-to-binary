@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent, RefObject } from 'react'
 import { PreviewImage } from './PreviewImage'
 import {
+  SPLIT_DEFAULT,
   comparisonFrame,
   cssScale,
   splitKeyValue,
@@ -40,6 +41,8 @@ export interface ComparisonCanvasProps {
   readonly visible?: boolean
   /** Present only for an animated source; both images then show `playback.frame`. */
   readonly playback?: FramePlayback | null
+  /** Divider position, in percent, that a refit returns to; a change refits the view. */
+  readonly initialSplit?: number
 }
 
 interface Pointer {
@@ -115,6 +118,7 @@ export function ComparisonCanvas({
   artworkAlt,
   visible = true,
   playback = null,
+  initialSplit = SPLIT_DEFAULT,
 }: ComparisonCanvasProps) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
@@ -128,15 +132,17 @@ export function ComparisonCanvas({
     artwork,
   })
   const dimensions = `${frame.originalExtent.width}x${frame.originalExtent.height}:${frame.artworkExtent.width}x${frame.artworkExtent.height}`
-  const [seen, setSeen] = useState({ source: sourceToken, dimensions })
-  const [viewport, setViewport] = useState<ViewportState>(INITIAL_VIEWPORT)
+  const [seen, setSeen] = useState({ source: sourceToken, dimensions, split: initialSplit })
+  const [viewport, setViewport] = useState<ViewportState>(() =>
+    setSplit(INITIAL_VIEWPORT, initialSplit),
+  )
   const [dragging, setDragging] = useState(false)
   const drag = useRef<Pointer | null>(null)
   const divider = useRef<number | null>(null)
 
-  if (needsRefit(seen, { source: sourceToken, dimensions })) {
-    setSeen({ source: sourceToken, dimensions })
-    setViewport(INITIAL_VIEWPORT)
+  if (needsRefit(seen, { source: sourceToken, dimensions }) || seen.split !== initialSplit) {
+    setSeen({ source: sourceToken, dimensions, split: initialSplit })
+    setViewport(setSplit(INITIAL_VIEWPORT, initialSplit))
   }
 
   const layout: ViewportLayout = {

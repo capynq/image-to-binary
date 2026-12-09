@@ -296,6 +296,13 @@ export function cloneSettings(settings: StudioSettings): StudioSettings {
   return Object.freeze({ ...settings })
 }
 
+const SETTINGS_KEYS = Object.keys(DEFAULT_SETTINGS) as ReadonlyArray<keyof StudioSettings>
+
+/** True when every setting of `a` equals the same setting of `b`. */
+export function sameSettings(a: StudioSettings, b: StudioSettings): boolean {
+  return SETTINGS_KEYS.every((key) => a[key] === b[key])
+}
+
 /** The render parameters preview and export both send; one mapping keeps them on one snapshot. */
 export function previewParametersOf(settings: StudioSettings): PreviewParameters {
   return {

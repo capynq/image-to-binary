@@ -68,3 +68,18 @@ and is covered by the repository license. The LGPL-3.0 and HEVC patent questions
 recorded above for the native build apply equally to the browser decoder assets.
 They have not been decided for that distribution. This notice draws no legal
 conclusion about them.
+
+## Startup demo GIF
+
+`frontend/public/demo/kitten-knight.gif` is the animation the browser studio
+opens at startup. It is included as a demo only.
+
+| Item | Detail |
+| --- | --- |
+| Source | https://tenor.com/view/knight-kitten-kitten-with-sword-gif-5345953629544928415 |
+| Changes | Re-encoded at 12 fps, 400 px wide, 64 colours |
+| Author | Unknown |
+| Licence | Unknown |
+
+The file is not covered by the repository's GPL-3.0-only licence, and this
+notice grants no licence for it.

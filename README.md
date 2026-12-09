@@ -137,8 +137,15 @@ An animated GIF with two or more frames plays in the studio. **Play** and
 it, and moving it pauses playback. Original, Artwork and Split views share one
 frame index, so the split stays synchronised. Automatic and manual renders start
 at the frame on screen. Playback follows each frame's delay and the GIF's loop
-count, holds while the window is hidden, and starts paused on the first frame
-when the system asks for reduced motion.
+count, holds while the window is hidden or the shown view is still rendering, and
+starts paused on the first frame when the system asks for reduced motion.
+
+The browser studio opens with a startup demo: `frontend/public/demo/kitten-knight.gif`
+in **Split** view, playing in a loop (paused under reduced motion), with its own
+preset of Classic binary, source colour, cell 5 px and font 14 px, and the divider
+at 46 %. The preset applies to that GIF only. Opening another image, **Load demo**
+or **Reset** returns to the default settings unless they were changed. If the GIF
+cannot be fetched, the studio starts empty. The desktop app always starts empty.
 
 ### Keyboard and menu shortcuts
 
@@ -248,7 +255,8 @@ These values come from the code, and the frontend pins them to the Rust constant
 
 Where a format header declares its size, a source above the pixel limit is
 rejected before pixel decoding, with a readable message. The studio starts with
-cell 12 px, font 16 px and threshold 128.
+cell 12 px, font 16 px and threshold 128; the browser's startup demo uses its own
+preset (see [Animated sources](#animated-sources)).
 
 Browser memory is the main practical constraint. Creating a session from a
 50 MP RGBA buffer needs about 200 MB in JavaScript and about 200 MB in WASM
@@ -377,6 +385,7 @@ desktop app, other operating systems, other hardware, and variance across runs.
 
 | Area | Browser studio | Desktop app |
 | --- | --- | --- |
+| Startup | Opens the animated startup demo in Split view | Starts empty |
 | Open image | `<input type="file">` and drop | Native open dialog (`rfd`) and native file drop |
 | Menus and shortcuts | Buttons only; the browser keeps its own shortcuts | Native menu bar with accelerators (see [Keyboard and menu shortcuts](#keyboard-and-menu-shortcuts)) |
 | HEIC and AVIF | Lazy decoder worker, only in builds that include it | Excluded from default packages; `native-codecs` enables native decoding |

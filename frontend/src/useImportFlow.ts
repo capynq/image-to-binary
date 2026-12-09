@@ -4,7 +4,8 @@ import { importNativeFile, toInput } from './processing/nativeFiles'
 import type { NativeFiles } from './processing/nativeFiles'
 import type { ViewMode } from './comparisonGeometry'
 import type { StudioController } from './state/controller'
-import type { StudioSnapshot } from './processing/types'
+import { DEFAULT_SETTINGS, sameSettings } from './processing/types'
+import type { StudioMetadata, StudioSettings, StudioSnapshot } from './processing/types'
 
 export const IMPORT_ACCEPT =
   '.avif,.bmp,.gif,.heic,.heif,.jpg,.jpeg,.png,.tif,.tiff,.webp,image/avif,image/bmp,image/gif,image/heic,image/heif,image/jpeg,image/png,image/tiff,image/webp'
@@ -29,10 +30,18 @@ export interface ImportFlow {
   readonly view: ViewMode
   readonly localError: string | null
   readonly dragActive: boolean
+  /** The source `openPreset` opened, while its settings are still the preset in effect. */
+  readonly presetSource: StudioMetadata | null
   /** Resolves once the picker has settled: at once in the browser, after the dialog in the shell. */
   openPicker(): Promise<void>
   onInputChange(event: ChangeEvent<HTMLInputElement>): void
   loadDemo(): void
+  /**
+   * Imports `file` through the same path as Open image, after applying `settings`, and shows it in
+   * `view`. The settings give way to the defaults when another source or a reset replaces this
+   * one while they are still unchanged; settings the user has changed stay.
+   */
+  openPreset(file: File, settings: StudioSettings, view: ViewMode): Promise<void>
   /** `startFrame` is the animation frame the artwork starts on, so the shown frame renders first. */
   selectView(mode: ViewMode, startFrame?: number): void
   renderArtwork(startFrame?: number): void
@@ -54,10 +63,11 @@ function carriesFiles(event: DragEvent<HTMLElement>): boolean {
  * UI-side import intent for one borrowed controller. Each import, cancel, or reset
  * advances an intent token; a completed import starts its original preview only when
  * the token is unchanged, the controller is ready, and the source metadata identity
- * differs from the one captured before the import began. Only then is the original
- * view selected, before the preview is awaited; failed, cancelled, or superseded
- * imports leave the current view untouched. Changing the controller invalidates any
- * pending intent. Dropped data is read only through `dataTransfer.files`.
+ * differs from the one captured before the import began. Only then is the requested
+ * view (the original by default) selected, before the preview is awaited; failed,
+ * cancelled, or superseded imports leave the current view untouched. Changing the
+ * controller invalidates any pending intent. Dropped data is read only through
+ * `dataTransfer.files`.
  */
 export function useImportFlow(
   controller: StudioController,
@@ -70,6 +80,8 @@ export function useImportFlow(
   const wanted = useRef<ViewMode>('original')
   const [localError, setLocalError] = useState<string | null>(null)
   const [dragActive, setDragActive] = useState(false)
+  const preset = useRef<StudioSettings | null>(null)
+  const [presetSource, setPresetSource] = useState<StudioMetadata | null>(null)
 
   useEffect(
     () => () => {
@@ -78,28 +90,48 @@ export function useImportFlow(
     [controller],
   )
 
+  const releasePreset = useCallback((): void => {
+    const applied = preset.current
+    preset.current = null
+    setPresetSource(null)
+    if (applied !== null && sameSettings(controller.getSnapshot().settings, applied)) {
+      controller.updateSettings(DEFAULT_SETTINGS)
+    }
+  }, [controller])
+
   const runImport = useCallback(
-    async (start: () => Promise<void>): Promise<void> => {
+    async (
+      start: () => Promise<void>,
+      shown: ViewMode = 'original',
+      settings: StudioSettings | null = null,
+    ): Promise<void> => {
       const token = ++intent.current
       const before = controller.getSnapshot().metadata
       setLocalError(null)
       try {
         await start()
       } catch {
+        if (settings !== null && intent.current === token) controller.reset()
         return
       }
       if (intent.current !== token) return
       const after = controller.getSnapshot()
       if (after.status !== 'ready' || after.metadata === null || after.metadata === before) return
-      wanted.current = 'original'
-      setView('original')
+      releasePreset()
+      if (settings !== null) {
+        controller.updateSettings(settings)
+        preset.current = settings
+        setPresetSource(after.metadata)
+      }
+      wanted.current = shown
+      setView(shown)
       try {
         await controller.preview('original')
       } catch {
         return
       }
     },
-    [controller],
+    [controller, releasePreset],
   )
 
   const importFiles = useCallback(
@@ -180,6 +212,12 @@ export function useImportFlow(
     void runImport(() => controller.loadDemo())
   }, [controller, runImport])
 
+  const openPreset = useCallback(
+    (file: File, settings: StudioSettings, shown: ViewMode): Promise<void> =>
+      runImport(() => controller.import(file), shown, settings),
+    [controller, runImport],
+  )
+
   /**
    * Shows a view and renders only what it lacks. A newer preview supersedes an older one, so split
    * asks for the original first and the artwork is requested by a later call once that settles.
@@ -245,7 +283,8 @@ export function useImportFlow(
     wanted.current = 'original'
     setView('original')
     controller.reset()
-  }, [controller])
+    releasePreset()
+  }, [controller, releasePreset])
 
   const onDragEnter = useCallback((event: DragEvent<HTMLElement>): void => {
     if (!carriesFiles(event)) return
@@ -285,9 +324,11 @@ export function useImportFlow(
     view,
     localError,
     dragActive,
+    presetSource,
     openPicker,
     onInputChange,
     loadDemo,
+    openPreset,
     selectView,
     renderArtwork,
     renderQuietly,

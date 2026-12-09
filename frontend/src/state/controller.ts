@@ -19,6 +19,7 @@ import {
   DEFAULT_SETTINGS,
   cloneSettings,
   freezeAnimation,
+  sameSettings,
   validateSettings,
 } from '../processing/types'
 
@@ -87,8 +88,6 @@ interface ActiveOperation {
 interface Disposable {
   dispose(): void
 }
-
-const SETTINGS_KEYS = Object.keys(DEFAULT_SETTINGS) as ReadonlyArray<keyof StudioSettings>
 
 const IDLE_EXPORT: ExportSnapshot = Object.freeze({
   status: 'idle',
@@ -593,10 +592,6 @@ function errorText(error: unknown): string {
 
 function frameCountOf(animation: StudioAnimation | null): number {
   return animation?.frameCount ?? 1
-}
-
-function sameSettings(a: StudioSettings, b: StudioSettings): boolean {
-  return SETTINGS_KEYS.every((key) => a[key] === b[key])
 }
 
 function disposeQuietly(resource: Disposable | null): void {
