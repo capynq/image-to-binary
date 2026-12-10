@@ -9,6 +9,8 @@ export interface SampleText {
 
 export interface VariantText {
   readonly name: string
+  /** Short place in the progression, e.g. "Step 2"; empty when the variant has none. */
+  readonly step: string
   readonly description: string
 }
 
@@ -26,7 +28,7 @@ export function sampleText(id: string): SampleText {
   return samples[id] ?? { name: id, note: '' }
 }
 
-/** Copy for a variant; an id without copy shows the manifest label and no description. */
+/** Copy for a variant; an id without copy shows the manifest label, no step and no description. */
 export function variantText(id: string, label: string): VariantText {
-  return variants[id] ?? { name: label, description: '' }
+  return variants[id] ?? { name: label, step: '', description: '' }
 }

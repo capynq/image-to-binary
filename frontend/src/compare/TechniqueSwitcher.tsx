@@ -5,6 +5,8 @@ import { copy } from './copy'
 export interface TechniqueOption {
   readonly id: TechniqueId
   readonly name: string
+  /** Place in the progression, e.g. "Step 2"; empty for none. */
+  readonly step: string
   readonly summary: string | null
 }
 
@@ -31,6 +33,7 @@ export default function TechniqueSwitcher({ options, value, onChange }: Techniqu
               checked={option.id === value}
               onChange={() => onChange(option.id)}
             />
+            {option.step === '' ? null : <span className="cmp-technique-step">{option.step}</span>}
             <span className="cmp-technique-name">{option.name}</span>
             {option.summary === null ? null : (
               <span className="cmp-technique-summary">{option.summary}</span>

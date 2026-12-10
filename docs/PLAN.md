@@ -2773,8 +2773,10 @@ Completion checklist:
 - [x] Delta frames implemented.
 - [x] Round-trip equality and harness numbers recorded.
 
-Validation: `GifStreamEncoder` keeps the previous frame's index plane and one
-scratch plane (`width * height` bytes each) for global-palette streams.
+Validation: `GifStreamEncoder` keeps up to three index planes for
+global-palette streams: the previous and current frames at `width * height`
+bytes each, and a delta plane that holds only the changed bounding box of the
+frame being written (at most `width * height` bytes).
 `GifFrames::{Full, Changed}` (default `Changed`, set with
 `GifExportPlan::with_frames`) picks the policy: frame 0 is full; each later
 frame is the bounding box of changed indices with unchanged pixels set to the
@@ -3015,6 +3017,10 @@ sparkline. Steady against before: candle flame 149 KB / 1.7 % against
 580 KB / 31.9 % against 711 KB / 48.1 %. Typecheck, format, 1046 frontend
 tests and the build pass; Chromium checks at 1280 and 375 px covered sync,
 heatmaps, reduced motion, hidden tabs and the fallback.
+A later `encoding` variant (the `before` preset on the final engine) makes the
+page a progression, `smooth` uses smoothing 30, and
+`tools/compare/build-assets.mjs` builds `frontend/public/compare/` from the
+harness output.
 
 ## Subphase 0.1 validation record
 

@@ -1,18 +1,23 @@
 import { useId } from 'react'
 import ArtworkView from './ArtworkView'
 import ChangeMetrics from './ChangeMetrics'
-import { BASELINE_VARIANT, DEFAULT_TECHNIQUE, STAGE_ELEMENT_ID } from './compare.constants'
+import {
+  BASELINE_VARIANT,
+  DEFAULT_TECHNIQUE,
+  STAGE_ELEMENT_ID,
+  TECHNIQUE_TRAITS,
+} from './compare.constants'
 import type { TechniqueId } from './compare.constants'
 import { copy, sampleText, variantText } from './copy'
 import FlickerToggle from './FlickerToggle'
 import { findVariant } from './manifest'
 import type { CompareSample } from './manifest'
-import { techniqueSummary } from './metricText'
+import { namedVariant, techniqueSummary } from './metricText'
 import PlaybackControls from './PlaybackControls'
 import SourceView from './SourceView'
 import TechniqueSwitcher from './TechniqueSwitcher'
 import type { TechniqueOption } from './TechniqueSwitcher'
-import { availableTechniques } from './techniques'
+import { availableTechniques, stepBase } from './techniques'
 import type { GifSupport } from './useGifSupport'
 import { usePlaybackClock } from './usePlaybackClock'
 
@@ -39,14 +44,14 @@ export default function CompareStage({
   const sampleCopy = sampleText(sample.id)
   const before = findVariant(sample, BASELINE_VARIANT)
   const after = findVariant(sample, technique)
+  const likeForLike = technique === null || TECHNIQUE_TRAITS[technique].likeForLike
   const options: TechniqueOption[] = availableTechniques(sample).flatMap((id) => {
     const variant = findVariant(sample, id)
     if (variant === undefined) return []
-    const name = variantText(id, variant.label).name
-    return [{ id, name, summary: techniqueSummary(before, variant) }]
+    const text = variantText(id, variant.label)
+    const summary = techniqueSummary(before, variant, TECHNIQUE_TRAITS[id].likeForLike)
+    return [{ id, name: text.name, step: text.step, summary }]
   })
-  const beforeName = variantText(BASELINE_VARIANT, before?.label ?? BASELINE_VARIANT).name
-  const afterName = after === undefined ? '' : variantText(after.id, after.label).name
 
   return (
     <section className="cmp-stage" id={STAGE_ELEMENT_ID} aria-labelledby={headingId} tabIndex={-1}>
@@ -91,10 +96,10 @@ export default function CompareStage({
         <SourceView sample={sample} sampleName={sampleCopy.name} support={support} clock={clock} />
       </div>
       <ChangeMetrics
-        before={before}
-        beforeName={beforeName}
-        after={after}
-        afterName={afterName}
+        before={namedVariant(before)}
+        after={namedVariant(after)}
+        likeForLike={likeForLike}
+        step={namedVariant(stepBase(sample, technique))}
         clock={clock}
       />
     </section>

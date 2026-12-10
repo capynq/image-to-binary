@@ -8,7 +8,7 @@
     "hero": {
       "title": "Character art that holds still",
       "lede": "Image to Binary turns animated GIFs into art made of characters. It used to convert every frame on its own, so cells near the threshold flipped back and forth and animations shimmered into noise.",
-      "follow": "Pick a clip and watch the old engine and the new techniques play it in sync."
+      "follow": "Pick a clip, then step through the changes one at a time, each playing in sync with the old engine."
     },
     "picker": {
       "heading": "Pick a clip"
@@ -34,19 +34,28 @@
     "variants": {
       "before": {
         "name": "Before",
-        "description": "The previous engine: every frame converted on its own."
+        "step": "",
+        "description": "The previous engine: every frame converted on its own and stored whole, each with its own palette."
+      },
+      "encoding": {
+        "name": "New encoding",
+        "step": "Step 1",
+        "description": "The same characters in a smarter GIF: one palette for every frame, and each frame stores only what changed."
       },
       "steady": {
         "name": "Steady",
-        "description": "A cell keeps its character until the picture under it really changes."
+        "step": "Step 2",
+        "description": "New encoding plus the steadiness hold: a cell keeps its character until the picture under it really changes."
       },
       "smooth": {
         "name": "Steady + smoothing",
-        "description": "Steady, plus cells ease towards new values over a few frames."
+        "step": "Step 3",
+        "description": "Steady plus smoothing: cells ease towards new values over a few frames instead of snapping."
       },
       "contour": {
         "name": "Contour",
-        "description": "Strokes follow the direction of edges, held steady."
+        "step": "Other style",
+        "description": "A different style: strokes follow the direction of edges, held steady and drawn at its own size."
       }
     },
     "stage": {
@@ -89,7 +98,20 @@
       "changeSame": "About as busy",
       "still": "Nothing changes",
       "changeDetail": "{before}% before, {after}% with {name}",
-      "summarySeparator": ", ",
+      "summarySeparator": " · ",
+      "stepCalmer": "{factor}× calmer than {name} alone",
+      "stepBusier": "{factor}× busier than {name} alone",
+      "stepChangeSame": "About as busy as {name} alone",
+      "stepStill": "Nothing changes, unlike {name} alone",
+      "stepSmaller": "{percent}% smaller than {name} alone",
+      "stepLarger": "{percent}% larger than {name} alone",
+      "stepSizeSame": "About the same size as {name} alone",
+      "ownSummary": "{size} KB · {share}% changing",
+      "ownShare": "{value}%",
+      "ownChangeDetail": "of pixels change per frame with {name}",
+      "ownSize": "{value} KB",
+      "ownSizeDetail": "for the {name} GIF",
+      "ownScaleNote": "{name} is a different style, drawn at {width}\u00a0×\u00a0{height} instead of {beforeWidth}\u00a0×\u00a0{beforeHeight}, so it isn't scored against {before}.",
       "chartTitle": "Share of pixels changing, frame by frame",
       "chartSummary": "{series}: {mean}% of pixels change per frame on average.",
       "chartTop": "{value}%",
@@ -101,16 +123,6 @@
       "heading": "How it works",
       "cards": [
         {
-          "id": "steadiness",
-          "title": "Steadiness",
-          "body": "Each cell remembers what it showed last frame and keeps it unless the picture underneath moves by more than a small margin. Tiny wobbles no longer flip a 0 to a 1."
-        },
-        {
-          "id": "smoothing",
-          "title": "Smoothing",
-          "body": "Optionally, a cell moves only part of the way towards its new brightness each frame, so sudden flickers fade in instead of snapping."
-        },
-        {
           "id": "regions",
           "title": "Only what changed",
           "body": "After the first frame, the GIF stores just the rectangle that changed. A calm animation leaves most of each frame empty, so the file shrinks."
@@ -119,6 +131,16 @@
           "id": "palette",
           "title": "One palette",
           "body": "Colour GIFs now share one set of 255 colours across every frame, so colours stop shifting between frames and more frames can reuse earlier pixels."
+        },
+        {
+          "id": "steadiness",
+          "title": "Steadiness",
+          "body": "Each cell remembers what it showed last frame and keeps it unless the picture underneath moves by more than a small margin. Tiny wobbles no longer flip a 0 to a 1."
+        },
+        {
+          "id": "smoothing",
+          "title": "Smoothing",
+          "body": "Optionally, a cell moves only part of the way towards its new brightness each frame, so sudden flickers fade in instead of snapping."
         },
         {
           "id": "contour",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CompareSample, CompareVariant } from './manifest'
-import { availableTechniques, resolveTechnique } from './techniques'
+import { availableTechniques, resolveTechnique, stepBase } from './techniques'
 
 function variant(id: string): CompareVariant {
   return {
@@ -35,6 +35,21 @@ describe('techniques', () => {
       'steady',
       'contour',
     ])
+    expect(availableTechniques(sample(['smooth', 'encoding', 'before', 'steady']))).toEqual([
+      'encoding',
+      'steady',
+      'smooth',
+    ])
+  })
+
+  it('finds the step a technique builds on only when the sample has it', () => {
+    const full = sample(['encoding', 'before', 'steady', 'smooth', 'contour'])
+    expect(stepBase(full, 'steady')?.id).toBe('encoding')
+    expect(stepBase(full, 'smooth')?.id).toBe('encoding')
+    expect(stepBase(full, 'encoding')).toBeUndefined()
+    expect(stepBase(full, 'contour')).toBeUndefined()
+    expect(stepBase(full, null)).toBeUndefined()
+    expect(stepBase(sample(['before', 'steady']), 'steady')).toBeUndefined()
   })
 
   it('keeps the preferred technique when present', () => {

@@ -8,7 +8,9 @@
 //! full frames, which are smaller than delta frames for its noise-like masks; the `heat delta` and
 //! `heat full` columns print both sizes. `manifest.json` is rebuilt
 //! from every entry on disk, so variants produced by earlier runs survive later runs that only
-//! regenerate other variants.
+//! regenerate other variants. `before` is a frozen render from the Phase 9 engine: the harness
+//! keeps its entry in the manifest order but refuses to render it, and a run without variant ids
+//! renders every other variant.
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -36,32 +38,40 @@ const STEADY_PIXEL: [u8; 4] = [0x0b, 0x0b, 0x0f, 0xff];
 const SAMPLE_ENTRY: &str = "sample.json";
 const SOURCE_COPY: &str = "source.gif";
 
+type Settings = fn() -> Result<PreviewSettings, SessionError>;
+
 struct Variant {
     id: &'static str,
     label: &'static str,
-    settings: fn() -> Result<PreviewSettings, SessionError>,
+    /// `None` marks a frozen render from an earlier engine that the current engine cannot reproduce.
+    settings: Option<Settings>,
 }
 
 const VARIANTS: &[Variant] = &[
     Variant {
+        id: "encoding",
+        label: "New encoding",
+        settings: Some(startup_demo_settings),
+    },
+    Variant {
         id: "before",
         label: "Before (Phase 9)",
-        settings: startup_demo_settings,
+        settings: None,
     },
     Variant {
         id: "steady",
         label: "Steady",
-        settings: || startup_demo_with("classic", "binary", 12.0, 0.0),
+        settings: Some(|| startup_demo_with("classic", "binary", 12.0, 0.0)),
     },
     Variant {
         id: "smooth",
         label: "Steady + smoothing",
-        settings: || startup_demo_with("classic", "binary", 12.0, 40.0),
+        settings: Some(|| startup_demo_with("classic", "binary", 12.0, 30.0)),
     },
     Variant {
         id: "contour",
         label: "Contour",
-        settings: || startup_demo_with("average", "contour", 12.0, 0.0),
+        settings: Some(|| startup_demo_with("average", "contour", 12.0, 0.0)),
     },
 ];
 
@@ -139,16 +149,25 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn select_variants(ids: &[String]) -> Result<Vec<&'static Variant>, Box<dyn Error>> {
+/// Variants to render with their settings: every renderable variant without ids, else the named
+/// ones. Fails on an unknown id or a frozen variant.
+fn select_variants(ids: &[String]) -> Result<Vec<(&'static Variant, Settings)>, Box<dyn Error>> {
     if ids.is_empty() {
-        return Ok(VARIANTS.iter().collect());
+        return Ok(VARIANTS
+            .iter()
+            .filter_map(|variant| variant.settings.map(|settings| (variant, settings)))
+            .collect());
     }
     ids.iter()
         .map(|id| {
-            VARIANTS
+            let variant = VARIANTS
                 .iter()
                 .find(|variant| variant.id == id)
-                .ok_or_else(|| format!("unknown variant {id}").into())
+                .ok_or_else(|| format!("unknown variant {id}"))?;
+            let settings = variant.settings.ok_or_else(|| {
+                format!("variant {id} is a frozen render from an earlier engine and cannot be regenerated")
+            })?;
+            Ok((variant, settings))
         })
         .collect()
 }
@@ -168,7 +187,11 @@ fn sample_files(input: &Path) -> Result<Vec<PathBuf>, Box<dyn Error>> {
     Ok(files)
 }
 
-fn run_sample(sample: &Path, output: &Path, variants: &[&Variant]) -> Result<(), Box<dyn Error>> {
+fn run_sample(
+    sample: &Path,
+    output: &Path,
+    variants: &[(&Variant, Settings)],
+) -> Result<(), Box<dyn Error>> {
     let stem = sample
         .file_stem()
         .and_then(|stem| stem.to_str())
@@ -191,8 +214,8 @@ fn run_sample(sample: &Path, output: &Path, variants: &[&Variant]) -> Result<(),
             encoded.len(),
         ),
     )?;
-    for variant in variants {
-        let exported = export_variant(&encoded, variant)?;
+    for &(variant, settings) in variants {
+        let exported = export_variant(&encoded, settings)?;
         let measured = measure(&exported)?;
         fs::write(dir.join(format!("{}.gif", variant.id)), &exported)?;
         let repeat = loop_of(&encoded)?;
@@ -224,10 +247,10 @@ fn loop_of(encoded: &[u8]) -> Result<GifRepeat, Box<dyn Error>> {
     })
 }
 
-fn export_variant(encoded: &[u8], variant: &Variant) -> Result<Vec<u8>, Box<dyn Error>> {
+fn export_variant(encoded: &[u8], settings: Settings) -> Result<Vec<u8>, Box<dyn Error>> {
     let mut session = EncodedPlan::decode_animated_session(encoded.to_vec())?;
     let generation = Generation::new(1);
-    session.start_export_as(generation, (variant.settings)()?, OutputKind::Gif)?;
+    session.start_export_as(generation, settings()?, OutputKind::Gif)?;
     let mut bytes = Vec::new();
     drain_into(&mut session, generation, &mut bytes, false)?;
     while session.stage()? != Stage::Ready {

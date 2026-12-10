@@ -152,11 +152,17 @@ a PNG or text export of the shown frame matches what plays. Animated GIF export
 stores only the region that changed after the first frame, and source-colour
 GIFs share one palette across all frames.
 
-`/compare.html` in the browser build shows the Phase 9 engine next to
-steadiness, smoothing and contour on sample GIFs, playing in sync, with change
-heatmaps, file sizes and per-frame change rates. Its assets come from
-`cargo run --release -p image-to-binary-adapters --example temporal_compare`;
-the sample credits are in `THIRD_PARTY_NOTICES.md`.
+`/compare.html` in the browser build plays the Phase 9 engine in sync with each
+step that followed: the new GIF encoding, then steadiness, then smoothing, with
+contour as a separate style. It shows change heatmaps, file sizes and per-frame
+change rates on sample GIFs. Its assets are built in two steps. First the
+harness renders the variants into the ignored `docs/reports/temporal/`:
+`cargo run --release -p image-to-binary-adapters --example temporal_compare -- docs/reports/temporal-samples docs/reports/temporal [variant ...]`.
+Then `node tools/compare/build-assets.mjs` copies them and the sample sources
+into `frontend/public/compare/`. The `before` variant is a frozen Phase 9
+render that the current engine cannot regenerate: the harness refuses to run it
+and the script fails without it, so keep its files. The sample credits are in
+`THIRD_PARTY_NOTICES.md`.
 
 The browser studio opens with a startup demo: `frontend/public/demo/kitten-knight.gif`
 in **Split** view, playing in a loop (paused under reduced motion), with its own

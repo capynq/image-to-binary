@@ -11,9 +11,27 @@ export const GIF_ERRORS = {
 export const NUMBER_LOCALE = 'en'
 
 export const BASELINE_VARIANT = 'before'
-export const TECHNIQUE_VARIANTS = ['steady', 'smooth', 'contour'] as const
+/** Techniques in display order: a progression of steps, then other styles. */
+export const TECHNIQUE_VARIANTS = ['encoding', 'steady', 'smooth', 'contour'] as const
 export type TechniqueId = (typeof TECHNIQUE_VARIANTS)[number]
 export const DEFAULT_TECHNIQUE: TechniqueId = 'steady'
+
+export interface TechniqueTraits {
+  /**
+   * True when the variant keeps the baseline's mode, sampling and output size, so ratios against
+   * the baseline are fair. Otherwise the page shows the variant's own numbers only.
+   */
+  readonly likeForLike: boolean
+  /** The step this technique's own gain is measured against, shown next to its gain over the baseline. */
+  readonly buildsOn: TechniqueId | null
+}
+
+export const TECHNIQUE_TRAITS: Readonly<Record<TechniqueId, TechniqueTraits>> = {
+  encoding: { likeForLike: true, buildsOn: null },
+  steady: { likeForLike: true, buildsOn: 'encoding' },
+  smooth: { likeForLike: true, buildsOn: 'encoding' },
+  contour: { likeForLike: false, buildsOn: null },
+}
 
 export const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
 
@@ -52,10 +70,10 @@ export const PLAY_ICON_PATH = 'M4 2.5v11l9-5.5z'
 export const PAUSE_ICON_PATH = 'M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z'
 
 export const HOW_IT_WORKS_GLYPHS: Readonly<Record<string, string>> = {
-  steadiness: '1 1 1',
-  smoothing: '0 ~ 1',
   regions: '[ ▢ ]',
   palette: '◐',
+  steadiness: '1 1 1',
+  smoothing: '0 ~ 1',
   contour: '/ | \\',
 }
 

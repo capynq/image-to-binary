@@ -367,19 +367,28 @@ a:hover {
   font-size: 0.8125rem;
   line-height: 1.3;
 }
-.cmp-technique:has(.cmp-technique-input:checked) .cmp-technique-summary {
+.cmp-technique-step {
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+.cmp-technique:has(.cmp-technique-input:checked) .cmp-technique-summary,
+.cmp-technique:has(.cmp-technique-input:checked) .cmp-technique-step {
   color: inherit;
 }
 
 .cmp-views {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(12px, 2vw, 20px);
+  grid-template-rows: auto 1fr;
+  column-gap: clamp(12px, 2vw, 20px);
+  row-gap: 10px;
 }
 .cmp-view {
   display: grid;
-  grid-template-rows: auto 1fr;
-  gap: 10px;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
   min-width: 0;
 }
 .cmp-view-caption {
@@ -627,6 +636,18 @@ a:hover {
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
+.cmp-reading-step {
+  margin-top: 2px;
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.cmp-metrics-note {
+  max-width: 44rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
 
 .cmp-spark {
   display: grid;
@@ -836,6 +857,13 @@ span.cmp-credit-title {
   }
   .cmp-views {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    row-gap: 20px;
+  }
+  .cmp-view {
+    grid-row: auto;
+    grid-template-rows: auto auto;
+    row-gap: 10px;
   }
   .cmp-technique-options {
     display: grid;
