@@ -2598,6 +2598,228 @@ animation; the browser property-matrix GIF probe predates Phase 9 and was
 not re-run. Final root checks: formatting, Clippy `-D warnings`, 336
 workspace tests and the WASM check pass.
 
+## Phase 10: steady animation and comparison page
+
+User decision (2026-12-10): animated output should stop flickering into
+noise. Apply temporal steadiness and optional smoothing to sampled grids,
+encode only changed GIF regions, use one palette per source-colour GIF, add
+an edge-direction contour mode, expose the controls in the studio, and add a
+comparison page built from licensed sample GIFs plus the startup demo.
+
+Shared design:
+
+- **Temporal track.** A `TemporalFilter { steadiness, smoothing }` turns
+  sampled grids into stable grids in frame order from frame 0. Frame 0 is
+  the raw grid. For each later frame, smoothing first moves every cell's luma
+  and RGBA towards the new sample by `(100 - smoothing)%` with integer
+  rounding. Steadiness then keeps the whole previous cell when its luma and
+  every colour channel stay within `steadiness` levels. The loop seam from
+  the last frame back to frame 0 is not smoothed.
+- **One chain.** The session owns the track and keys it by cell size, cell
+  height, sampling and filter. It is built by one budgeted, cancellable pass
+  that reports as `Sampling` and keeps its progress across jobs with the same
+  key. Preview, PNG and text of the shown frame, and GIF export, all read
+  that track. Its cells are capped at 256 MiB; above that the job fails with
+  `ResourceLimitExceeded`. Mode, threshold, tone and colour changes keep the
+  track.
+- **Identity.** Steadiness 0 with smoothing 0 is the identity filter: stills
+  and those settings never build a track and stay byte-identical to Phase 9.
+- **GIF frames.** Frame 0 is full. Every later frame covers the bounding box
+  of changed palette indices, and unchanged pixels inside it use a
+  transparent index. Decoding with compositing must give pixels equal to
+  full-frame encoding.
+- **Palettes.** Monochrome keeps one global ramp of 255 entries plus the
+  transparent index. Source colour trains one deterministic global palette of
+  255 entries on the track's cell colours and their blends with the
+  background. It falls back to per-frame palettes and full frames only when
+  no track fits.
+- **Contour.** `RenderMode::Contour` needs average sampling. A 3x3 Sobel over
+  neighbouring cells' toned luma picks `-`, `/`, `|` or `\` along the edge
+  when the gradient is strong, and the default ASCII ramp otherwise. Sampling
+  and cache keys do not change.
+
+### 10.1 Add the temporal comparison harness
+
+Objective: a reproducible example renders each variant of each sample GIF
+and reports output size and change rate, so every later step has numbers.
+
+Ordered steps:
+
+1. An adapters example drives the real `Session` GIF export for each sample
+   and variant, and writes the GIFs, per-frame change heatmap GIFs, and a
+   `manifest.json` with bytes, frames and mean share of pixels that change
+   per frame.
+2. Reports default to ignored `docs/reports/temporal/`; an output directory
+   argument lets the comparison page reuse it.
+
+Acceptance checks: the baseline variant runs on the startup demo; the
+manifest is valid JSON with sizes and change rates.
+
+Proposed commit title: `chore: add a temporal comparison harness`
+
+Completion checklist:
+
+- [x] Harness and baseline variant implemented.
+- [x] Baseline numbers recorded.
+
+Validation: `crates/adapters/examples/temporal_compare.rs` imports each
+sample through `EncodedPlan::decode_animated_session`, exports through the
+session GIF path, decodes the output with compositing and writes the GIF, a
+change heatmap and per-variant sidecars that rebuild `manifest.json`. The
+`before` variant mirrors the startup demo preset (5 px cells, font 14,
+classic binary, source colour). Phase 9 baseline, mean share of pixels that
+change per frame: candle-flame 1,488,407 bytes / 33.88 %, earth-spin
+710,761 / 48.11 %, kitten-knight 3,087,569 / 42.53 %, race-horse
+362,759 / 47.02 %. Formatting and workspace Clippy `-D warnings` pass.
+
+### 10.2 Keep glyphs steady across frames
+
+Objective: a steadiness setting removes threshold flicker in animations.
+
+Ordered steps:
+
+1. Add the temporal filter and stable grid derivation to processing.
+2. Add the session temporal track, its budgeted build and cap, and read it
+   for every animated preview and export.
+3. Parse an optional steadiness argument in WASM and desktop; default 0.
+
+Acceptance checks: identity filter keeps every parity vector; track tests
+cover frame-0 identity, hold and release, start at any frame,
+cancel-and-resume, key change and cap; harness shows a lower change rate.
+
+Proposed commit title: `feat: keep animated glyphs steady across frames`
+
+Completion checklist:
+
+- [ ] Filter and track implemented.
+- [ ] Arguments wired and tested.
+- [ ] Harness numbers recorded.
+
+### 10.3 Smooth animated cells over time
+
+Objective: optional temporal smoothing eases fast flicker; off by default.
+
+Ordered steps:
+
+1. Add `smoothing` (0–90 %) to the filter with integer maths, applied before
+   steadiness.
+2. Parse an optional smoothing argument; default 0.
+
+Acceptance checks: tests cover rounding, convergence and the identity case;
+harness variant recorded.
+
+Proposed commit title: `feat: add optional temporal smoothing`
+
+Completion checklist:
+
+- [ ] Smoothing implemented and wired.
+- [ ] Tests and harness numbers recorded.
+
+### 10.4 Encode only changed GIF regions
+
+Objective: later GIF frames store only what changed.
+
+Ordered steps:
+
+1. Retain the previous index plane, crop each later frame to the changed
+   bounding box, and mark unchanged pixels transparent; an unchanged frame is
+   one transparent pixel that keeps its delay.
+2. Monochrome palette becomes 255 ramp entries plus the transparent index.
+
+Acceptance checks: composited decode equals full-frame encoding for every
+frame; existing round-trip, endpoint and limit tests pass or are updated
+deliberately; harness shows smaller files.
+
+Proposed commit title: `feat: encode only changed GIF regions`
+
+Completion checklist:
+
+- [ ] Delta frames implemented.
+- [ ] Round-trip equality and harness numbers recorded.
+
+### 10.5 Use one palette per source-colour GIF
+
+Objective: source-colour GIFs stop shimmering between per-frame palettes and
+gain delta frames.
+
+Ordered steps:
+
+1. Train one deterministic palette of 255 colours from the temporal track
+   (an identity track when no filter is set) and map pixels through it.
+2. Diff on indices; fall back to per-frame palettes and full frames when no
+   track fits.
+
+Acceptance checks: determinism, round-trip equality, fallback test, visual
+check for banding; harness numbers recorded.
+
+Proposed commit title: `feat: use one palette per source-colour GIF`
+
+Completion checklist:
+
+- [ ] Global palette implemented.
+- [ ] Tests, visual check and harness numbers recorded.
+
+### 10.6 Add the contour glyph mode
+
+Objective: edges become direction glyphs that follow the image.
+
+Ordered steps:
+
+1. Add `RenderMode::Contour` and grid-aware glyph selection used by preview,
+   PNG, text and GIF.
+2. Parse `contour` in the shared mode arguments; it needs average sampling.
+
+Acceptance checks: tests cover each direction, flat fallback, edge clamping
+and text/PNG agreement; harness variant recorded.
+
+Proposed commit title: `feat: add the contour glyph mode`
+
+Completion checklist:
+
+- [ ] Mode implemented and wired.
+- [ ] Tests and harness numbers recorded.
+
+### 10.7 Expose motion and contour controls in the studio
+
+Objective: the studio offers steadiness, smoothing and contour.
+
+Ordered steps:
+
+1. Settings, protocol, browser and native adapters carry the new fields.
+2. Steadiness and smoothing sliders appear for animated sources; contour joins
+   the mode choice; copy lives in the locale file.
+3. The startup demo preset uses steadiness.
+
+Acceptance checks: typecheck, format and frontend tests pass; Chromium
+screenshot shows the controls.
+
+Proposed commit title: `feat(studio): add motion and contour controls`
+
+Completion checklist:
+
+- [ ] Controls and wiring implemented.
+- [ ] Tests and screenshot reviewed.
+
+### 10.8 Add the comparison page
+
+Objective: a page shows the approaches side by side on sample GIFs.
+
+Ordered steps:
+
+1. Add licensed sample GIFs with provenance in `THIRD_PARTY_NOTICES.md`.
+2. Generate variant GIFs, heatmaps and the manifest with the harness.
+3. A second Vite entry plays variants in sync with sizes and change rates.
+
+Acceptance checks: typecheck, format, tests and build pass; Chromium
+screenshots at desktop and mobile widths reviewed.
+
+Proposed commit title: `feat: add the animation comparison page`
+
+Completion checklist:
+
+- [ ] Samples and notices added.
+- [ ] Page implemented and reviewed.
+
 ## Subphase 0.1 validation record
 
 - Inspected `main.py`, `image_processor.py`, and `.gitignore`.
