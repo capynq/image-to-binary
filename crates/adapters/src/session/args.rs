@@ -220,15 +220,17 @@ pub struct MotionArgs {
 /// the mode name, then the ramp, then the mode's sampling requirement.
 ///
 /// `sampling` is `None` when the argument is not a string. The sampling names are `classic` and
-/// `average`; the mode names are `binary` (the default), `ascii` and `block`. An absent ramp
-/// selects [`DEFAULT_RAMP`]. A supplied ramp is validated in every mode, so the same text is
-/// accepted or refused whatever the mode, matching the browser's settings validation.
+/// `average`; the mode names are `binary` (the default), `ascii`, `block` and `contour`. An
+/// absent ramp selects [`DEFAULT_RAMP`]. A supplied ramp is validated in every mode, so the same
+/// text is accepted or refused whatever the mode (`contour` ignores it), matching the browser's
+/// settings validation.
 ///
 /// # Errors
 ///
 /// Returns `invalid_argument` for a missing sampling string or a non-string mode or ramp,
-/// `invalid_settings` for an unknown sampling or mode name, an invalid ramp, an `ascii` or `block`
-/// mode with a non-`average` sampling, and the conversion errors of [`ranged`] for each size.
+/// `invalid_settings` for an unknown sampling or mode name, an invalid ramp, an `ascii`, `block`
+/// or `contour` mode with a non-`average` sampling, and the conversion errors of [`ranged`] for
+/// each size.
 pub fn preview_settings(
     cell_size: f64,
     font_size: f64,
@@ -296,7 +298,7 @@ pub fn preview_settings_styled(
     if mode != RenderMode::Binary && sampling != Sampling::Average {
         return Err(SessionError::Argument {
             code: ErrorCode::InvalidSettings,
-            message: "ascii and block modes require average sampling".to_owned(),
+            message: "ascii, block and contour modes require average sampling".to_owned(),
         });
     }
     let style = render_style(style)?;
@@ -460,10 +462,11 @@ fn render_mode(mode: TextArg<'_>, ramp: TextArg<'_>) -> Result<RenderMode, Sessi
     match name {
         "binary" => Ok(RenderMode::Binary),
         "block" => Ok(RenderMode::Block),
+        "contour" => Ok(RenderMode::Contour),
         "ascii" => Ok(RenderMode::Ascii(ramp)),
         _ => Err(SessionError::Argument {
             code: ErrorCode::InvalidSettings,
-            message: "mode must be \"binary\", \"ascii\" or \"block\"".to_owned(),
+            message: "mode must be \"binary\", \"ascii\", \"block\" or \"contour\"".to_owned(),
         }),
     }
 }
@@ -787,6 +790,28 @@ mod tests {
             )),
             RenderMode::Block
         );
+        assert_eq!(
+            mode_of(preview_settings(
+                5.0,
+                10.0,
+                128.0,
+                Some("average"),
+                TextArg::Text("contour"),
+                TextArg::Absent,
+            )),
+            RenderMode::Contour
+        );
+        assert_eq!(
+            mode_of(preview_settings(
+                5.0,
+                10.0,
+                128.0,
+                Some("average"),
+                TextArg::Text("contour"),
+                TextArg::Text(" .#@"),
+            )),
+            RenderMode::Contour
+        );
     }
 
     #[test]
@@ -834,8 +859,8 @@ mod tests {
     }
 
     #[test]
-    fn ascii_and_block_require_average_sampling() {
-        for mode in ["ascii", "block"] {
+    fn ascii_block_and_contour_require_average_sampling() {
+        for mode in ["ascii", "block", "contour"] {
             let result = preview_settings(
                 5.0,
                 10.0,
@@ -847,7 +872,7 @@ mod tests {
             assert_eq!(code(result.clone()), ErrorCode::InvalidSettings, "{mode}");
             assert_eq!(
                 text(result),
-                "ascii and block modes require average sampling",
+                "ascii, block and contour modes require average sampling",
                 "{mode}"
             );
         }
@@ -875,7 +900,7 @@ mod tests {
                 TextArg::Text("dots"),
                 TextArg::Absent,
             )),
-            "mode must be \"binary\", \"ascii\" or \"block\""
+            "mode must be \"binary\", \"ascii\", \"block\" or \"contour\""
         );
         assert_eq!(
             code(preview_settings(
@@ -903,7 +928,7 @@ mod tests {
 
     #[test]
     fn the_ramp_is_validated_in_every_mode() {
-        for mode in ["binary", "block", "ascii"] {
+        for mode in ["binary", "block", "contour", "ascii"] {
             assert_eq!(
                 code(preview_settings(
                     5.0,
@@ -1120,7 +1145,7 @@ mod tests {
         );
         assert_eq!(
             text_of(refused),
-            "ascii and block modes require average sampling"
+            "ascii, block and contour modes require average sampling"
         );
     }
 

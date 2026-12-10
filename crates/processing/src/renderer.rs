@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use fontdue::{Font, FontSettings};
 use image_to_binary_core::{
-    Cancellation, ContractError, Generation, Progress, RenderMode, Sampling, MAX_CELL_SIZE,
+    Cancellation, ContractError, Generation, Progress, Ramp, RenderMode, Sampling, MAX_CELL_SIZE,
     MAX_CONTRAST, MAX_FONT_SIZE, MAX_SOURCE_CELL_HEIGHT, MIN_CELL_SIZE, MIN_CONTRAST,
     MIN_FONT_SIZE,
 };
@@ -21,6 +21,11 @@ const DEFAULT_OUTPUT_BYTES: u64 = 256 * 1024 * 1024;
 const ALPHA_SCALE: u32 = 255;
 const BLOCK_SCALE: u32 = 100;
 const GLYPH_SLOTS: usize = 128;
+/// Minimum Sobel magnitude, `|gx| + |gy|` over toned luma, at which a contour cell draws an
+/// edge stroke; a step of 64 luma levels across one cell boundary reaches it.
+const CONTOUR_EDGE: u32 = 256;
+const CONTOUR_SPLIT_SCALE: u32 = 100_000;
+const CONTOUR_TAN_22_5: u32 = 41_421;
 const BLOCK_LEVELS: [(char, u8); 5] = [
     (' ', 0),
     ('\u{2591}', 25),
@@ -40,10 +45,11 @@ pub const MAX_RENDER_ROW_BYTES: u64 = 64 * 1024 * 1024;
 /// The stricter of this ceiling and [`RenderOptions::max_output_bytes`] applies.
 pub const MAX_TEXT_ROW_BYTES: u64 = 16 * 1024 * 1024;
 
-/// Upper bound on the UTF-8 length of any character [`cell_glyph`] returns.
+/// Upper bound on the UTF-8 length of any character [`cell_glyph`] and
+/// [`grid_glyph`] return.
 ///
-/// Printable ASCII ramps and binary digits take one byte; block characters take
-/// three. Batch sizing uses this bound so a batch never exceeds its byte ceiling.
+/// Printable ASCII ramps, binary digits and contour strokes take one byte; block
+/// characters take three. Batch sizing uses this bound so a batch never exceeds its byte ceiling.
 pub const MAX_TEXT_GLYPH_BYTES: usize = 3;
 
 /// Returns the checked RGBA8 byte size of a pixel region within both limits.
@@ -165,26 +171,108 @@ impl RenderOptions {
 /// Maps one sampled cell to the character selected by `options.mode`.
 ///
 /// Every mode reads the luminance from [`toned_luma`], so contrast and invert
-/// apply uniformly. PNG composition calls this for every cell, and any future
-/// text export must call it rather than recompute glyphs. Binary delegates its
-/// decision to the single threshold comparison in `SampleCell::binary`. Ascii
-/// and Block pick a level with `(toned * (levels - 1) + 127) / 255`, which
-/// rounds to the nearest level and is non-decreasing in the toned value. Later
-/// ramp entries carry more ink, so brighter cells select later entries on the
-/// dark default background. Block levels run from space to full block.
+/// apply uniformly. This decides a cell from its own value only. Binary
+/// delegates its decision to the single threshold comparison in
+/// `SampleCell::binary`. Ascii and Block pick a level with
+/// `(toned * (levels - 1) + 127) / 255`, which rounds to the nearest level and is
+/// non-decreasing in the toned value. Later ramp entries carry more ink, so
+/// brighter cells select later entries on the dark default background. Block
+/// levels run from space to full block. Contour has no neighbours here, so it
+/// returns the [`Ramp::CONTOUR_FLAT`] level that [`grid_glyph`] uses on flat areas.
+///
+/// Output paths that hold a grid call [`grid_glyph`], which agrees with this
+/// function for every mode except Contour.
 #[must_use]
 pub fn cell_glyph(cell: SampleCell, options: &RenderOptions) -> char {
     let toned = toned_luma(cell, options);
     match options.mode {
         RenderMode::Binary => char::from(SampleCell::binary(toned, options.threshold)),
-        RenderMode::Ascii(ramp) => {
-            let index = level_index(usize::from(toned), ramp.len());
-            ramp.as_bytes().get(index).copied().map_or(' ', char::from)
-        }
+        RenderMode::Ascii(ramp) => ramp_glyph(toned, &ramp),
         RenderMode::Block => {
             let index = level_index(usize::from(toned), BLOCK_LEVELS.len());
             BLOCK_LEVELS.get(index).map_or(' ', |(glyph, _)| *glyph)
         }
+        RenderMode::Contour => ramp_glyph(toned, &Ramp::CONTOUR_FLAT),
+    }
+}
+
+/// Maps the cell at column `x`, row `y` of `grid` to its output character.
+///
+/// This is the single glyph decision for preview, PNG, text and GIF output.
+/// Binary, Ascii and Block return [`cell_glyph`] of the cell, so their output is
+/// independent of the neighbours. Contour runs a 3x3 Sobel filter over the
+/// toned luma of the cell and its eight neighbours, clamping coordinates to the
+/// grid border, so contrast and invert apply before the filter. With
+/// `gx`, `gy` the integer horizontal and vertical responses (screen
+/// coordinates, y down) and magnitude `|gx| + |gy|`: when the magnitude reaches
+/// the contour edge level the result is the stroke along the edge, which is
+/// perpendicular to the gradient. A gradient within 22.5 degrees of the
+/// horizontal axis gives `|`, within 22.5 degrees of the vertical axis gives
+/// `-`, and a diagonal one gives `/` when `gx * gy > 0` and `\` otherwise.
+/// Weaker magnitudes give the [`Ramp::CONTOUR_FLAT`] level of the toned luma, a ramp with no
+/// stroke character, so a stroke is never read as a tone.
+/// Inverting the tone negates `gx` and `gy`, which changes no stroke.
+///
+/// Returns a space when `(x, y)` lies outside `grid`. Output is a single ASCII
+/// character for Contour, so [`MAX_TEXT_GLYPH_BYTES`] covers it.
+#[must_use]
+pub fn grid_glyph(grid: &crate::SampleGrid, x: u32, y: u32, options: &RenderOptions) -> char {
+    let Some(cell) = grid.cell(x, y) else {
+        return ' ';
+    };
+    if options.mode != RenderMode::Contour {
+        return cell_glyph(cell, options);
+    }
+    let (gx, gy) = sobel(grid, x, y, options);
+    if gx.unsigned_abs() + gy.unsigned_abs() < CONTOUR_EDGE {
+        return cell_glyph(cell, options);
+    }
+    edge_stroke(gx, gy)
+}
+
+fn ramp_glyph(toned: u8, ramp: &Ramp) -> char {
+    let index = level_index(usize::from(toned), ramp.len());
+    ramp.as_bytes().get(index).copied().map_or(' ', char::from)
+}
+
+/// Returns the Sobel responses of the toned luma around `(x, y)`, with
+/// neighbours clamped to the grid border. Each response is within `-1020..=1020`,
+/// so the plain `i32` arithmetic cannot overflow.
+fn sobel(grid: &crate::SampleGrid, x: u32, y: u32, options: &RenderOptions) -> (i32, i32) {
+    let columns = [
+        x.saturating_sub(1),
+        x,
+        x.saturating_add(1).min(grid.width().saturating_sub(1)),
+    ];
+    let rows = [
+        y.saturating_sub(1),
+        y,
+        y.saturating_add(1).min(grid.height().saturating_sub(1)),
+    ];
+    let tone = |column: u32, row: u32| -> i32 {
+        grid.cell(column, row)
+            .map_or(0, |cell| i32::from(toned_luma(cell, options)))
+    };
+    let at = |row: usize, column: usize| tone(columns[column], rows[row]);
+    let gx = (at(0, 2) + 2 * at(1, 2) + at(2, 2)) - (at(0, 0) + 2 * at(1, 0) + at(2, 0));
+    let gy = (at(2, 0) + 2 * at(2, 1) + at(2, 2)) - (at(0, 0) + 2 * at(0, 1) + at(0, 2));
+    (gx, gy)
+}
+
+/// Returns the stroke perpendicular to the gradient `(gx, gy)`, splitting the
+/// four directions at 22.5 degrees with integer comparisons. Magnitudes are at
+/// most 1020, so the products with the 100,000 scale fit in `u32`.
+fn edge_stroke(gx: i32, gy: i32) -> char {
+    let horizontal = gx.unsigned_abs();
+    let vertical = gy.unsigned_abs();
+    if vertical * CONTOUR_SPLIT_SCALE <= horizontal * CONTOUR_TAN_22_5 {
+        '|'
+    } else if horizontal * CONTOUR_SPLIT_SCALE <= vertical * CONTOUR_TAN_22_5 {
+        '-'
+    } else if gx * gy > 0 {
+        '/'
+    } else {
+        '\\'
     }
 }
 
@@ -236,8 +324,49 @@ struct PreviewRaster {
     tile: TileGeometry,
     options: RenderOptions,
     palette: GlyphPalette,
+    glyphs: GlyphRow,
     progress: Progress,
     pixels: Vec<u8>,
+}
+
+/// Lazily decided glyphs of one source-grid row, so each cell is decided once per preview pass
+/// however many output pixels it covers.
+#[derive(Debug)]
+struct GlyphRow {
+    row: Option<u32>,
+    glyphs: Vec<Option<char>>,
+}
+
+impl GlyphRow {
+    fn new(columns: u32) -> Result<Self, ContractError> {
+        let columns = usize::try_from(columns).map_err(|_| ContractError::ArithmeticOverflow)?;
+        let mut glyphs = Vec::new();
+        glyphs
+            .try_reserve_exact(columns)
+            .map_err(|_| ContractError::ResourceLimitExceeded)?;
+        glyphs.resize(columns, None);
+        Ok(Self { row: None, glyphs })
+    }
+
+    fn glyph(
+        &mut self,
+        grid: &crate::SampleGrid,
+        column: u32,
+        row: u32,
+        options: &RenderOptions,
+    ) -> char {
+        if self.row != Some(row) {
+            self.row = Some(row);
+            self.glyphs.fill(None);
+        }
+        let slot = usize::try_from(column)
+            .ok()
+            .and_then(|index| self.glyphs.get_mut(index));
+        match slot {
+            Some(slot) => *slot.get_or_insert_with(|| grid_glyph(grid, column, row, options)),
+            None => grid_glyph(grid, column, row, options),
+        }
+    }
 }
 
 /// Owned resumable preview rendering task over an immutable sampled grid.
@@ -722,6 +851,7 @@ impl Renderer {
             tile,
             options,
             palette,
+            glyphs: GlyphRow::new(grid.width())?,
             progress: Progress::new(total)?,
             pixels,
         })
@@ -817,7 +947,7 @@ impl Renderer {
     /// - Every line, INCLUDING the last, ends with one LF. Output is never empty because grids are at least one cell.
     /// - No metadata of any kind in the output: no header, dimensions, settings, or timestamp.
     /// - Spaces are preserved exactly, including trailing spaces on a line and lines of only spaces. Nothing is trimmed.
-    /// - Each character comes from [`cell_glyph`] over the same grid and options as PNG export, so tone, invert, threshold, mode and ramp apply identically. Colour has no effect on text.
+    /// - Each character comes from [`grid_glyph`] over the same grid and options as PNG export, so tone, invert, threshold, mode and ramp apply identically, and Contour strokes match the PNG. Colour has no effect on text.
     ///
     /// The buffer is reserved once at the worst-case size, `grid.width()` times
     /// [`MAX_TEXT_GLYPH_BYTES`] plus one LF per row, and that reservation may not
@@ -864,12 +994,11 @@ impl Renderer {
             .map_err(|_| ContractError::ResourceLimitExceeded)?;
         for row in start..end {
             for column in 0..grid.width() {
-                let cell = grid
-                    .cell(column, row)
-                    .ok_or(ContractError::InvalidDimensions)?;
                 let mut utf8 = [0; 4];
                 text.extend_from_slice(
-                    cell_glyph(cell, &options).encode_utf8(&mut utf8).as_bytes(),
+                    grid_glyph(grid, column, row, &options)
+                        .encode_utf8(&mut utf8)
+                        .as_bytes(),
                 );
             }
             text.push(b'\n');
@@ -905,10 +1034,7 @@ impl Renderer {
         if options.mode != RenderMode::Block {
             for row in rows {
                 for column in 0..grid.width() {
-                    let cell = grid
-                        .cell(column, row)
-                        .ok_or(ContractError::InvalidDimensions)?;
-                    required[palette_slot(cell_glyph(cell, &options))?] = true;
+                    required[palette_slot(grid_glyph(grid, column, row, &options))?] = true;
                 }
             }
         }
@@ -956,7 +1082,7 @@ impl PreviewRaster {
             )
             .map_err(|_| ContractError::ArithmeticOverflow)?
             .min(self.export_height - 1);
-            let pixel = composition.export_pixel(source_x, source_y)?;
+            let pixel = composition.export_pixel(source_x, source_y, &mut self.glyphs)?;
             self.pixels.extend_from_slice(&pixel);
         }
         self.progress.advance(count)?;
@@ -1065,18 +1191,19 @@ struct Composition<'a> {
 }
 
 impl<'a> Composition<'a> {
-    fn paint(self, cell: SampleCell) -> Result<CellPaint<'a>, ContractError> {
-        let glyph = cell_glyph(cell, &self.options);
+    fn paint(self, cell: SampleCell, glyph: char) -> Result<CellPaint<'a>, ContractError> {
         let foreground = self.foreground(cell)?;
         match self.options.mode {
             RenderMode::Block => Ok(CellPaint::Block {
                 coverage: block_coverage(glyph),
                 foreground,
             }),
-            RenderMode::Binary | RenderMode::Ascii(_) => Ok(CellPaint::Glyph {
-                mask: self.palette.get(glyph)?,
-                foreground,
-            }),
+            RenderMode::Binary | RenderMode::Ascii(_) | RenderMode::Contour => {
+                Ok(CellPaint::Glyph {
+                    mask: self.palette.get(glyph)?,
+                    foreground,
+                })
+            }
         }
     }
 
@@ -1087,14 +1214,15 @@ impl<'a> Composition<'a> {
         }
     }
 
-    fn export_pixel(self, x: u32, y: u32) -> Result<[u8; 4], ContractError> {
+    fn export_pixel(self, x: u32, y: u32, glyphs: &mut GlyphRow) -> Result<[u8; 4], ContractError> {
         let column = x / self.tile.width;
         let row = y / self.tile.height;
         let cell = self
             .grid
             .cell(column, row)
             .ok_or(ContractError::InvalidDimensions)?;
-        self.paint(cell)?.pixel(
+        let glyph = glyphs.glyph(self.grid, column, row, &self.options);
+        self.paint(cell, glyph)?.pixel(
             self.options.style.background,
             self.tile,
             x % self.tile.width,
@@ -1117,7 +1245,8 @@ impl<'a> Composition<'a> {
                 .grid
                 .cell(column, source_row)
                 .ok_or(ContractError::InvalidDimensions)?;
-            let paint = self.paint(cell)?;
+            let glyph = grid_glyph(self.grid, column, source_row, &self.options);
+            let paint = self.paint(cell, glyph)?;
             let background = self.options.style.background;
             let left = column
                 .checked_mul(self.tile.width)
@@ -2489,6 +2618,7 @@ mod tests {
                 RenderMode::Binary,
                 RenderMode::Ascii(ramp),
                 RenderMode::Block,
+                RenderMode::Contour,
             ] {
                 let options = RenderOptions {
                     mode,
@@ -2498,5 +2628,435 @@ mod tests {
                 assert!(glyph.len_utf8() <= MAX_TEXT_GLYPH_BYTES, "luma {luma}");
             }
         }
+    }
+
+    fn contour_options() -> RenderOptions {
+        RenderOptions {
+            cell_size: 5,
+            font_size: 30,
+            sampling: Sampling::Average,
+            mode: RenderMode::Contour,
+            ..RenderOptions::default()
+        }
+    }
+
+    fn luma_grid(width: u32, height: u32, luma: impl Fn(u32, u32) -> u8) -> crate::SampleGrid {
+        let mut cells = Vec::new();
+        for y in 0..height {
+            for x in 0..width {
+                cells.push(SampleCell::new(luma(x, y), [0; 4]));
+            }
+        }
+        crate::SampleGrid::from_cells(width, height, cells)
+    }
+
+    fn glyph_rows(grid: &crate::SampleGrid, options: &RenderOptions) -> Vec<String> {
+        (0..grid.height())
+            .map(|y| {
+                (0..grid.width())
+                    .map(|x| grid_glyph(grid, x, y, options))
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn flat_ramp_glyph(luma: u8) -> char {
+        glyph_at(
+            luma,
+            &mode_options(RenderMode::Ascii(Ramp::CONTOUR_FLAT), 128),
+        )
+    }
+
+    #[test]
+    fn contour_draws_bars_along_a_vertical_step() {
+        let grid = luma_grid(6, 4, |x, _| if x < 3 { 0 } else { 255 });
+        for row in glyph_rows(&grid, &contour_options()) {
+            assert_eq!(row, "  ||@@");
+        }
+    }
+
+    #[test]
+    fn contour_draws_dashes_along_a_horizontal_step() {
+        let grid = luma_grid(4, 6, |_, y| if y < 3 { 0 } else { 255 });
+        assert_eq!(
+            glyph_rows(&grid, &contour_options()),
+            ["    ", "    ", "----", "----", "@@@@", "@@@@"]
+        );
+    }
+
+    #[test]
+    fn contour_draws_a_slash_when_the_bright_side_is_down_right() {
+        let grid = luma_grid(8, 8, |x, y| if x + y >= 8 { 255 } else { 0 });
+        let options = contour_options();
+        assert_eq!(grid_glyph(&grid, 4, 3, &options), '/');
+        assert_eq!(grid_glyph(&grid, 3, 4, &options), '/');
+        assert_eq!(grid_glyph(&grid, 5, 3, &options), '/');
+    }
+
+    #[test]
+    fn contour_draws_a_backslash_when_the_bright_side_is_up_right() {
+        let grid = luma_grid(8, 8, |x, y| if x > y { 255 } else { 0 });
+        let options = contour_options();
+        assert_eq!(grid_glyph(&grid, 3, 3, &options), '\\');
+        assert_eq!(grid_glyph(&grid, 4, 4, &options), '\\');
+        assert_eq!(grid_glyph(&grid, 5, 5, &options), '\\');
+    }
+
+    #[test]
+    fn contour_swaps_every_stroke_with_the_bright_side() {
+        let options = contour_options();
+        let rising = luma_grid(6, 4, |x, _| if x < 3 { 255 } else { 0 });
+        let falling = luma_grid(4, 6, |_, y| if y < 3 { 255 } else { 0 });
+        assert_eq!(glyph_rows(&rising, &options)[1], "@@||  ");
+        assert_eq!(glyph_rows(&falling, &options)[2], "----");
+        let slash = luma_grid(8, 8, |x, y| if x + y < 8 { 255 } else { 0 });
+        assert_eq!(grid_glyph(&slash, 4, 3, &options), '/');
+        let backslash = luma_grid(8, 8, |x, y| if x > y { 0 } else { 255 });
+        assert_eq!(grid_glyph(&backslash, 3, 3, &options), '\\');
+    }
+
+    #[test]
+    fn contour_splits_directions_at_twenty_two_and_a_half_degrees() {
+        assert_eq!(edge_stroke(1000, 414), '|');
+        assert_eq!(edge_stroke(1000, -414), '|');
+        assert_eq!(edge_stroke(1000, 415), '/');
+        assert_eq!(edge_stroke(1000, -415), '\\');
+        assert_eq!(edge_stroke(-1000, 415), '\\');
+        assert_eq!(edge_stroke(-1000, -415), '/');
+        assert_eq!(edge_stroke(414, 1000), '-');
+        assert_eq!(edge_stroke(-414, 1000), '-');
+        assert_eq!(edge_stroke(415, 1000), '/');
+        assert_eq!(edge_stroke(-415, 1000), '\\');
+        assert_eq!(edge_stroke(1000, 0), '|');
+        assert_eq!(edge_stroke(0, 1000), '-');
+        assert_eq!(edge_stroke(765, 765), '/');
+        assert_eq!(edge_stroke(765, -765), '\\');
+    }
+
+    #[test]
+    fn contour_falls_back_to_the_flat_ramp_on_flat_areas() {
+        let options = contour_options();
+        for luma in [0_u8, 1, 64, 127, 128, 200, 255] {
+            let grid = luma_grid(5, 4, |_, _| luma);
+            for row in glyph_rows(&grid, &options) {
+                assert_eq!(row, flat_ramp_glyph(luma).to_string().repeat(5), "{luma}");
+            }
+        }
+        assert_eq!(flat_ramp_glyph(0), ' ');
+        assert_eq!(flat_ramp_glyph(255), '@');
+    }
+
+    #[test]
+    fn contour_edge_level_is_the_first_magnitude_that_draws_a_stroke() {
+        let options = contour_options();
+        let below = luma_grid(4, 3, |x, _| if x < 2 { 100 } else { 100 + 63 });
+        let at = luma_grid(4, 3, |x, _| if x < 2 { 100 } else { 100 + 64 });
+        assert_eq!(CONTOUR_EDGE, 64 * 4);
+        assert_eq!(grid_glyph(&below, 1, 1, &options), flat_ramp_glyph(100));
+        assert_eq!(grid_glyph(&at, 1, 1, &options), '|');
+    }
+
+    #[test]
+    fn contour_clamps_neighbours_at_the_grid_border() {
+        let options = contour_options();
+        let one = luma_grid(1, 1, |_, _| 200);
+        assert_eq!(grid_glyph(&one, 0, 0, &options), flat_ramp_glyph(200));
+
+        let column = luma_grid(1, 6, |_, y| if y < 3 { 0 } else { 255 });
+        assert_eq!(
+            glyph_rows(&column, &options),
+            [" ", " ", "-", "-", "@", "@"]
+        );
+        let row = luma_grid(6, 1, |x, _| if x < 3 { 0 } else { 255 });
+        assert_eq!(glyph_rows(&row, &options), ["  ||@@"]);
+
+        let corner = luma_grid(3, 3, |x, _| if x == 0 { 0 } else { 255 });
+        for y in 0..3 {
+            assert_eq!(grid_glyph(&corner, 0, y, &options), '|');
+            assert_eq!(grid_glyph(&corner, 1, y, &options), '|');
+            assert_eq!(grid_glyph(&corner, 2, y, &options), '@');
+        }
+        let flat_edge = luma_grid(3, 3, |_, y| if y == 0 { 255 } else { 0 });
+        assert_eq!(grid_glyph(&flat_edge, 2, 2, &options), ' ');
+        assert_eq!(grid_glyph(&flat_edge, 2, 0, &options), '-');
+    }
+
+    #[test]
+    fn contour_reads_the_toned_luma_and_invert_keeps_every_direction() {
+        let plain = contour_options();
+        let mut inverted = plain;
+        inverted.style.invert = true;
+        let slash = luma_grid(8, 8, |x, y| if x + y >= 8 { 255 } else { 0 });
+        let backslash = luma_grid(8, 8, |x, y| if x > y { 255 } else { 0 });
+        let vertical = luma_grid(6, 4, |x, _| if x < 3 { 0 } else { 255 });
+        let horizontal = luma_grid(4, 6, |_, y| if y < 3 { 0 } else { 255 });
+        for (grid, x, y, stroke) in [
+            (&slash, 4, 3, '/'),
+            (&backslash, 3, 3, '\\'),
+            (&vertical, 2, 1, '|'),
+            (&horizontal, 1, 2, '-'),
+        ] {
+            assert_eq!(grid_glyph(grid, x, y, &plain), stroke);
+            assert_eq!(grid_glyph(grid, x, y, &inverted), stroke);
+        }
+        assert_eq!(glyph_rows(&vertical, &inverted)[0], "@@||  ");
+
+        let faint = luma_grid(4, 3, |x, _| if x < 2 { 108 } else { 148 });
+        let mut boosted = plain;
+        boosted.style.contrast = 100;
+        assert_eq!(grid_glyph(&faint, 1, 1, &plain), flat_ramp_glyph(108));
+        assert_eq!(grid_glyph(&faint, 1, 1, &boosted), '|');
+        let mut flattened = plain;
+        flattened.style.contrast = -100;
+        assert_eq!(
+            grid_glyph(&vertical, 2, 1, &flattened),
+            flat_ramp_glyph(128)
+        );
+    }
+
+    #[test]
+    fn grid_glyph_keeps_the_other_modes_cell_local() {
+        let grid = luma_grid(7, 5, |x, y| u8::try_from((x * 37 + y * 91) % 256).unwrap());
+        for mode in [
+            RenderMode::Binary,
+            RenderMode::Ascii(Ramp::DEFAULT_ASCII),
+            RenderMode::Ascii(Ramp::new("01").unwrap()),
+            RenderMode::Block,
+        ] {
+            let options = mode_options(mode, 128);
+            for y in 0..grid.height() {
+                for x in 0..grid.width() {
+                    let cell = grid.cell(x, y).unwrap();
+                    assert_eq!(
+                        grid_glyph(&grid, x, y, &options),
+                        cell_glyph(cell, &options)
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            grid_glyph(&grid, 7, 0, &contour_options()),
+            ' ',
+            "outside the grid"
+        );
+    }
+
+    #[test]
+    fn contour_cell_glyph_is_the_flat_ramp_level() {
+        for luma in 0..=255_u8 {
+            assert_eq!(glyph_at(luma, &contour_options()), flat_ramp_glyph(luma));
+        }
+    }
+
+    fn contour_test_grid() -> Arc<crate::SampleGrid> {
+        text_grid(12, 9, Sampling::Average, |x, y| {
+            if x < 4 || (x + y) % 7 == 0 {
+                30
+            } else if y > 5 {
+                200
+            } else {
+                u8::try_from(x * 20).unwrap()
+            }
+        })
+    }
+
+    #[test]
+    fn contour_text_is_the_grid_glyph_of_every_cell() {
+        let grid = contour_test_grid();
+        let options = contour_options();
+        let text = String::from_utf8(text_of(&grid, options)).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 9);
+        let mut strokes = 0;
+        for (y, line) in lines.iter().enumerate() {
+            assert_eq!(line.chars().count(), 12);
+            for (x, glyph) in line.chars().enumerate() {
+                let expected = grid_glyph(
+                    &grid,
+                    u32::try_from(x).unwrap(),
+                    u32::try_from(y).unwrap(),
+                    &options,
+                );
+                assert_eq!(glyph, expected, "({x}, {y})");
+                strokes += usize::from("-/|\\".contains(glyph));
+            }
+        }
+        assert!(strokes > 8, "the pattern draws strokes: {strokes}");
+        let batched: Vec<u8> = (0..9)
+            .flat_map(|row| {
+                Renderer::new()
+                    .unwrap()
+                    .text_rows(&grid, options, row, 1)
+                    .unwrap()
+            })
+            .collect();
+        assert_eq!(batched, text.as_bytes());
+    }
+
+    #[test]
+    fn contour_png_tiles_draw_the_text_glyphs() {
+        let grid = contour_test_grid();
+        let options = contour_options();
+        let mut renderer = Renderer::new().unwrap();
+        let frame = renderer.render(&grid, options).unwrap();
+        let tile = renderer.tile_geometry(options).unwrap();
+        let tile_at = |pixels: &[u8], x: u32, y: u32| -> Vec<u8> {
+            let stride = usize::try_from(frame.width()).unwrap() * 4;
+            let mut tile_bytes = Vec::new();
+            for row in 0..tile.height {
+                let start = usize::try_from(y * tile.height + row).unwrap() * stride
+                    + usize::try_from(x * tile.width).unwrap() * 4;
+                let end = start + usize::try_from(tile.width).unwrap() * 4;
+                tile_bytes.extend_from_slice(&pixels[start..end]);
+            }
+            tile_bytes
+        };
+        let mut seen = std::collections::BTreeSet::new();
+        for y in 0..grid.height() {
+            for x in 0..grid.width() {
+                let glyph = grid_glyph(&grid, x, y, &options);
+                seen.insert(glyph);
+                let single = RenderOptions {
+                    mode: RenderMode::Ascii(Ramp::new(&glyph.to_string()).unwrap()),
+                    ..options
+                };
+                let oracle = renderer.render(&grid, single).unwrap();
+                assert_eq!(
+                    tile_at(frame.pixels(), x, y),
+                    tile_at(oracle.pixels(), x, y),
+                    "({x}, {y}) {glyph:?}"
+                );
+            }
+        }
+        for stroke in ['-', '/', '|', '\\'] {
+            assert!(seen.contains(&stroke), "stroke {stroke:?} appears");
+        }
+    }
+
+    #[test]
+    fn contour_rows_match_the_full_png() {
+        let grid = contour_test_grid();
+        let options = contour_options();
+        let mut renderer = Renderer::new().unwrap();
+        let full = renderer.render(&grid, options).unwrap();
+        let mut rows = Vec::new();
+        for row in 0..grid.height() {
+            rows.extend(renderer.render_rows(&grid, options, row, 1).unwrap());
+        }
+        assert_eq!(rows, full.pixels());
+    }
+
+    #[test]
+    fn contour_preview_matches_the_png_for_any_budget() {
+        let grid = contour_test_grid();
+        let options = contour_options();
+        let expected = inverse_preview_oracle(&mut Renderer::new().unwrap(), &grid, options);
+        for budget in [1, 997, u64::MAX] {
+            let mut task = Renderer::new()
+                .unwrap()
+                .preview_task(Arc::clone(&grid), options, Generation::new(4))
+                .unwrap();
+            while task.progress().completed() < task.progress().total() {
+                task.advance(budget, Generation::new(4)).unwrap();
+            }
+            assert_eq!(
+                task.finish(Generation::new(4)).unwrap(),
+                expected,
+                "{budget}"
+            );
+        }
+    }
+
+    #[test]
+    fn contour_flat_ramp_gains_ink_with_every_entry_and_never_draws_a_stroke() {
+        let mut renderer = Renderer::new().unwrap();
+        let ink: Vec<u64> = Ramp::CONTOUR_FLAT
+            .as_bytes()
+            .iter()
+            .map(|byte| {
+                let mask = renderer
+                    .atlas
+                    .get(&renderer.font, char::from(*byte), 40.0)
+                    .unwrap();
+                mask.bitmap.iter().map(|value| u64::from(*value)).sum()
+            })
+            .collect();
+        assert_eq!(ink[0], 0);
+        assert!(ink.windows(2).all(|pair| pair[0] < pair[1]), "{ink:?}");
+        for luma in 0..=255_u8 {
+            assert!(!"-/|\\_".contains(flat_ramp_glyph(luma)), "{luma}");
+        }
+    }
+
+    #[test]
+    fn preview_matches_the_png_oracle_in_every_mode_and_budget() {
+        let cell_height = Renderer::new()
+            .unwrap()
+            .aspect_geometry(5, 14)
+            .unwrap()
+            .source_cell_height;
+        let grid = patterned_grid(
+            60,
+            40,
+            Sampling::Average,
+            u8::try_from(cell_height).unwrap(),
+        );
+        for mode in [
+            RenderMode::Binary,
+            RenderMode::Ascii(Ramp::DEFAULT_ASCII),
+            RenderMode::Block,
+            RenderMode::Contour,
+        ] {
+            let options = RenderOptions {
+                cell_size: 5,
+                font_size: 14,
+                sampling: Sampling::Average,
+                mode,
+                ..RenderOptions::default()
+            };
+            let expected = inverse_preview_oracle(&mut Renderer::new().unwrap(), &grid, options);
+            for budget in [1, 311, u64::MAX] {
+                let mut task = Renderer::new()
+                    .unwrap()
+                    .preview_task(Arc::clone(&grid), options, Generation::new(6))
+                    .unwrap();
+                while task.progress().completed() < task.progress().total() {
+                    task.advance(budget, Generation::new(6)).unwrap();
+                }
+                assert_eq!(
+                    task.finish(Generation::new(6)).unwrap(),
+                    expected,
+                    "{mode:?} {budget}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn contour_requires_average_sampling_in_every_entry_point() {
+        let classic = RenderOptions {
+            sampling: Sampling::Classic,
+            ..contour_options()
+        };
+        let grid = text_grid(4, 3, Sampling::Classic, |x, _| {
+            u8::try_from(x * 60).unwrap()
+        });
+        let mut renderer = Renderer::new().unwrap();
+        let refused = |error: RenderError| {
+            matches!(
+                error,
+                RenderError::Contract(ContractError::InvalidSettings("render mode sampling"))
+            )
+        };
+        assert!(refused(renderer.render(&grid, classic).unwrap_err()));
+        assert!(refused(
+            renderer.render_rows(&grid, classic, 0, 1).unwrap_err()
+        ));
+        assert!(refused(
+            renderer.text_rows(&grid, classic, 0, 1).unwrap_err()
+        ));
+        assert!(refused(
+            renderer.frame_dimensions(&grid, classic).unwrap_err()
+        ));
     }
 }

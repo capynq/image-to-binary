@@ -75,8 +75,8 @@ impl PreviewSettings {
     ///
     /// # Errors
     ///
-    /// Returns [`SessionError::Contract`] with `InvalidSettings` when `mode` is `Ascii` or
-    /// `Block` and the sampling is not `Average`.
+    /// Returns [`SessionError::Contract`] with `InvalidSettings` when `mode` is `Ascii`,
+    /// `Block` or `Contour` and the sampling is not `Average`.
     pub fn with_mode(self, mode: RenderMode) -> Result<Self, SessionError> {
         if mode != RenderMode::Binary && self.sampling != Sampling::Average {
             return Err(ContractError::InvalidSettings("render mode sampling").into());

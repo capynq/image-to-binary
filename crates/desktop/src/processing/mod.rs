@@ -686,6 +686,11 @@ mod tests {
             settings_argument(Some(&value)).unwrap().mode(),
             image_to_binary_core::RenderMode::Block
         );
+        value["mode"] = json!("contour");
+        assert_eq!(
+            settings_argument(Some(&value)).unwrap().mode(),
+            image_to_binary_core::RenderMode::Contour
+        );
         value["mode"] = json!("binary");
         value["sampling"] = json!("classic");
         assert_eq!(
@@ -695,7 +700,12 @@ mod tests {
         value["mode"] = json!("block");
         assert_eq!(
             settings_argument(Some(&value)).unwrap_err().message(),
-            "ascii and block modes require average sampling"
+            "ascii, block and contour modes require average sampling"
+        );
+        value["mode"] = json!("contour");
+        assert_eq!(
+            settings_argument(Some(&value)).unwrap_err().message(),
+            "ascii, block and contour modes require average sampling"
         );
     }
 

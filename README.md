@@ -1,8 +1,9 @@
 # Image to Binary
 
 Image to Binary turns a picture into a grid of characters: classic 0/1 binary
-digits, a custom ASCII ramp, or Unicode block characters. The result is shown
-as a live preview and saved as a PNG image or as UTF-8 text.
+digits, a custom ASCII ramp, Unicode block characters, or edge-following
+contour strokes. The result is shown as a live preview and saved as a PNG
+image or as UTF-8 text.
 
 The project ships two front ends:
 
@@ -112,8 +113,10 @@ Nothing is signed, notarised, uploaded or published.
 1. Open an image with **Open image**, drop one image anywhere in the window, or
    choose **Load demo** for a built-in sample.
 2. Pick a render mode: **Classic binary** (0 and 1 split at a threshold),
-   **ASCII** (a ramp of up to 64 printable characters, least ink first) or
-   **Block** (Unicode block elements with average sampling).
+   **ASCII** (a ramp of up to 64 printable characters, least ink first),
+   **Block** (Unicode block elements with average sampling) or **Contour**
+   (average sampling; strong edges between neighbouring cells draw `-`, `/`,
+   `|` or `\` along the edge, and flat areas use a tone ramp, ` .,:;+*#%@`, that has no stroke character).
 3. Adjust cell size, font size, threshold, colours, colour mode, contrast and
    invert tones. The artwork refreshes about 250 ms after the last change: the
    previous artwork stays on screen, dimmed, under an **Updating…** badge until
@@ -275,7 +278,7 @@ memory at the same time. WASM memory grows but never shrinks during a session.
   Native decoders use the `image` crate. The `heif` feature adds libheif.
 - **One grid for preview and export.** Sampling produces a deterministic cell grid
   from the source. Classic mode keeps its nearest-neighbour sampling path. The
-  newer Block and average presets use average luminance and colour with
+  newer Block, Contour and average presets use average luminance and colour with
   font-aspect correction. Preview and export both render this grid with the same
   settings.
 - **Session.** `crates/adapters` owns one source and one job slot. There is one

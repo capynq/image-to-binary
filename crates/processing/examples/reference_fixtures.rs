@@ -644,6 +644,7 @@ fn mode_entry(case: &ModeCase) -> Result<(String, RenderedFrame, Vec<u8>), Box<d
             format!("\"{}\"", case.ramp.unwrap_or(Ramp::DEFAULT_ASCII.as_str())),
         ),
         RenderMode::Block => ("block", "null".to_owned()),
+        RenderMode::Contour => ("contour", "null".to_owned()),
     };
     let entry = format!(
         r#"{{"name":"{}","mode":"{mode}","ramp":{ramp},"width":{MODE_WIDTH},"height":{MODE_HEIGHT},"cellSize":{MODE_CELL},"fontSize":{MODE_FONT},"threshold":{MODE_THRESHOLD},"sampling":"{sampling}","source":"{source}","previewWidth":{},"previewHeight":{},"preview":"{}","export":"{}"}}"#,
@@ -959,6 +960,7 @@ fn text_entry(case: &TextCase) -> Result<(String, Vec<u8>), Box<dyn Error>> {
             format!("\"{}\"", case.ramp.unwrap_or(Ramp::DEFAULT_ASCII.as_str())),
         ),
         RenderMode::Block => ("block", "null".to_owned()),
+        RenderMode::Contour => ("contour", "null".to_owned()),
     };
     let sampling = match case.sampling {
         Sampling::Classic => "classic",

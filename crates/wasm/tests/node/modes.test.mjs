@@ -116,9 +116,10 @@ test('invalid modes and ramps return typed errors and keep the current job', () 
     ['ascii', 'a\tb', 'invalid_settings', 'ramp must contain only printable ASCII characters', 'average'],
     ['ascii', oversized, 'invalid_settings', 'ramp must be at most 64 characters', 'average'],
     ['ascii', 5, 'invalid_argument', 'ramp must be a string', 'average'],
-    ['ascii', ' .#', 'invalid_settings', 'ascii and block modes require average sampling', 'classic'],
-    ['block', ' .#', 'invalid_settings', 'ascii and block modes require average sampling', 'classic'],
-    ['dots', undefined, 'invalid_settings', 'mode must be "binary", "ascii" or "block"', 'average'],
+    ['ascii', ' .#', 'invalid_settings', 'ascii, block and contour modes require average sampling', 'classic'],
+    ['block', ' .#', 'invalid_settings', 'ascii, block and contour modes require average sampling', 'classic'],
+    ['contour', undefined, 'invalid_settings', 'ascii, block and contour modes require average sampling', 'classic'],
+    ['dots', undefined, 'invalid_settings', 'mode must be "binary", "ascii", "block" or "contour"', 'average'],
     [7, undefined, 'invalid_argument', 'mode must be a string', 'average'],
   ];
   for (const [mode, ramp, code, message, sampling] of cases) {
@@ -133,10 +134,10 @@ test('invalid modes and ramps return typed errors and keep the current job', () 
   session.free();
 });
 
-test('the ramp is validated in every mode, so block and binary refuse an invalid ramp', () => {
+test('the ramp is validated in every mode, so block, contour and binary refuse an invalid ramp', () => {
   const entry = reference.modes[3];
   const session = ImageSession.fromRgba(entry.width, entry.height, bytes(entry.source));
-  for (const mode of ['block', 'binary']) {
+  for (const mode of ['block', 'contour', 'binary']) {
     const sampling = mode === 'binary' ? 'classic' : 'average';
     const error = errorOf(() => session.startPreview(0, entry.cellSize, entry.fontSize, entry.threshold, sampling, mode, ''));
     assert.equal(error.code, 'invalid_settings', mode);
@@ -148,6 +149,43 @@ test('the ramp is validated in every mode, so block and binary refuse an invalid
   const frame = session.finish(0);
   sameBytes(frame.takePixels(), bytes(entry.preview), 'block with the default ramp');
   frame.free();
+  session.dispose();
+  session.free();
+});
+
+function exportBytes(session, generation, budget, kind) {
+  session.startExport(generation, 5, 10, 128, 'average', 'contour', undefined, undefined, undefined, undefined, undefined, undefined, kind);
+  const drained = [];
+  while (session.stage() !== JobStage.Ready) {
+    session.advance(generation, budget);
+    drained.push(...session.drainExport(generation));
+  }
+  drained.push(...session.finishExport(generation));
+  return concat(drained);
+}
+
+test('contour draws bars along a step and falls back to the default ramp elsewhere', () => {
+  const width = 40;
+  const height = 40;
+  const pixels = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const value = x < 20 ? 0 : 255;
+      pixels.set([value, value, value, 255], (y * width + x) * 4);
+    }
+  }
+  const session = ImageSession.fromRgba(width, height, pixels);
+  const text = new TextDecoder().decode(exportBytes(session, 0, MAX_SAFE, 'text'));
+  const lines = text.split('\n');
+  assert.equal(lines.pop(), '');
+  assert.ok(lines.length > 0);
+  for (const line of lines) {
+    assert.equal(line, '   ||@@@');
+  }
+  sameBytes(exportBytes(session, 1, 1, 'text'), new TextEncoder().encode(text), 'one-byte budget');
+  const png = exportBytes(session, 2, MAX_SAFE, 'png');
+  sameBytes(exportBytes(session, 3, 7, 'png'), png, 'png budgets');
+  assert.deepEqual([...png.subarray(1, 4)], [80, 78, 71]);
   session.dispose();
   session.free();
 });

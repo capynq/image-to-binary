@@ -51,26 +51,36 @@ const VARIANTS: &[Variant] = &[
     Variant {
         id: "steady",
         label: "Steady",
-        settings: || startup_demo_with(12.0, 0.0),
+        settings: || startup_demo_with("classic", "binary", 12.0, 0.0),
     },
     Variant {
         id: "smooth",
         label: "Steady + smoothing",
-        settings: || startup_demo_with(12.0, 40.0),
+        settings: || startup_demo_with("classic", "binary", 12.0, 40.0),
+    },
+    Variant {
+        id: "contour",
+        label: "Contour",
+        settings: || startup_demo_with("average", "contour", 12.0, 0.0),
     },
 ];
 
 fn startup_demo_settings() -> Result<PreviewSettings, SessionError> {
-    startup_demo_with(0.0, 0.0)
+    startup_demo_with("classic", "binary", 0.0, 0.0)
 }
 
-fn startup_demo_with(steadiness: f64, smoothing: f64) -> Result<PreviewSettings, SessionError> {
+fn startup_demo_with(
+    sampling: &str,
+    mode: &str,
+    steadiness: f64,
+    smoothing: f64,
+) -> Result<PreviewSettings, SessionError> {
     preview_settings_styled(
         5.0,
         14.0,
         128.0,
-        Some("classic"),
-        TextArg::Text("binary"),
+        Some(sampling),
+        TextArg::Text(mode),
         TextArg::Text(" .:-=+*#%@"),
         StyleArgs {
             foreground: TextArg::Text("#00ff00"),

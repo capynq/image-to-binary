@@ -17,6 +17,14 @@ impl Ramp {
         Err(_) => panic!("default ASCII ramp is valid"),
     };
 
+    /// Flat-area ramp of the contour mode, ordered from least ink to most ink.
+    ///
+    /// It holds no `-`, `/`, `|`, `\` or `_`, so a contour stroke is never mistaken for a tone.
+    pub const CONTOUR_FLAT: Self = match Self::new(" .,:;+*#%@") {
+        Ok(ramp) => ramp,
+        Err(_) => panic!("contour flat ramp is valid"),
+    };
+
     /// Validates printable ASCII text as a ramp.
     ///
     /// # Errors
@@ -112,6 +120,15 @@ mod tests {
         assert_eq!(Ramp::DEFAULT_ASCII.as_str(), " .:-=+*#%@");
         assert_eq!(Ramp::DEFAULT_ASCII.as_bytes().first(), Some(&b' '));
         assert_eq!(Ramp::DEFAULT_ASCII.as_bytes().last(), Some(&b'@'));
+    }
+
+    #[test]
+    fn contour_flat_ramp_has_no_stroke_characters() {
+        assert_eq!(Ramp::CONTOUR_FLAT.as_bytes().first(), Some(&b' '));
+        assert_eq!(Ramp::CONTOUR_FLAT.as_bytes().last(), Some(&b'@'));
+        for stroke in [b'-', b'/', b'|', b'\\', b'_'] {
+            assert!(!Ramp::CONTOUR_FLAT.as_bytes().contains(&stroke));
+        }
     }
 
     #[test]

@@ -10,12 +10,15 @@ pub enum Sampling {
 /// Output glyph selection for one rendering pass.
 ///
 /// `Ascii` entries are ordered from least ink to most ink. `Block` uses the
-/// five block-density levels from space to full block.
+/// five block-density levels from space to full block. `Contour` draws `-`,
+/// `/`, `|` or `\` along strong edges between neighbouring cells and the
+/// default ASCII ramp elsewhere; it takes no ramp argument.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RenderMode {
     Binary,
     Ascii(Ramp),
     Block,
+    Contour,
 }
 
 /// Deterministic settings shared by preview and export.

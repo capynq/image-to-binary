@@ -15,9 +15,9 @@ pub use decode::{
 pub use original::{OriginalPreviewTask, ORIGINAL_PREVIEW_MAX_EDGE};
 pub use palette::source_palette_samples;
 pub use renderer::{
-    cell_glyph, AspectGeometry, PreviewAdvance, PreviewTask, RenderError, RenderOptions,
-    RenderedFrame, Renderer, RendererCacheStats, MAX_RENDER_ROW_BYTES, MAX_TEXT_GLYPH_BYTES,
-    MAX_TEXT_ROW_BYTES,
+    cell_glyph, grid_glyph, AspectGeometry, PreviewAdvance, PreviewTask, RenderError,
+    RenderOptions, RenderedFrame, Renderer, RendererCacheStats, MAX_RENDER_ROW_BYTES,
+    MAX_TEXT_GLYPH_BYTES, MAX_TEXT_ROW_BYTES,
 };
 pub use sampling::{
     SampleCell, SampleGrid, Sampler, SamplerCacheStats, SamplingAdvance, SamplingPlan, SamplingTask,

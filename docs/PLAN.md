@@ -2637,7 +2637,8 @@ Shared design:
   no track fits.
 - **Contour.** `RenderMode::Contour` needs average sampling. A 3x3 Sobel over
   neighbouring cells' toned luma picks `-`, `/`, `|` or `\` along the edge
-  when the gradient is strong, and the default ASCII ramp otherwise. Sampling
+  when the gradient is strong, and the stroke-free `Ramp::CONTOUR_FLAT` tone
+  ramp otherwise. Sampling
   and cache keys do not change.
 
 ### 10.1 Add the temporal comparison harness
@@ -2882,8 +2883,71 @@ Proposed commit title: `feat: add the contour glyph mode`
 
 Completion checklist:
 
-- [ ] Mode implemented and wired.
-- [ ] Tests and harness numbers recorded.
+- [x] Mode implemented and wired.
+- [x] Tests and harness numbers recorded.
+
+Validation: `RenderMode::Contour` (core) takes no ramp; `contour` parses in the
+shared mode arguments (adapters, so WASM and desktop share it) and needs
+average sampling, with the refusal wording now "ascii, block and contour modes
+require average sampling" and the unknown-mode wording naming all four modes. A
+supplied ramp is still validated and then ignored. `grid_glyph(grid, x, y,
+options)` (processing, exported) is the single glyph decision: it returns
+`cell_glyph` for Binary, Ascii and Block, so their ramp, style and parity
+vectors are untouched, and for Contour it runs a 3x3 Sobel over `toned_luma`
+with border clamping. Magnitude `|gx| + |gy|` at or above `CONTOUR_EDGE`
+(256, a step of 64 luma levels across one cell boundary) gives the stroke
+perpendicular to the gradient, split at 22.5 degrees with the integer test
+`|a| * 100000 <= |b| * 41421`: `|` for a mostly horizontal gradient, `-` for a
+mostly vertical one, `/` when `gx * gy > 0` on a diagonal and `\` otherwise.
+Weaker cells use `Ramp::CONTOUR_FLAT` (core, next to `DEFAULT_ASCII`):
+` .,:;+*#%@`, ten entries with strictly increasing IBM Plex Mono ink and none
+of `- / | \ _`, so a stroke is never read as a tone (with the default ramp the
+`-` of level 3 made the horse's body a field of dashes). `cell_glyph` returns
+that same ramp glyph for Contour. Preview, PNG rows,
+text export and the glyph palette all call `grid_glyph`, so GIF export
+(through the PNG rows) agrees; strokes are ASCII, so `MAX_TEXT_GLYPH_BYTES` and
+the 128-slot palette need no change. The preview raster decides each cell once
+per source row (`GlyphRow`, filled lazily) instead of once per output pixel;
+kitten-knight frame 0 at 5 px cells, 14 px font, native release preview best of
+15: ascii 7.7 ms to 5.0 ms with an identical pixel checksum, contour 14.9 ms
+(per-pixel Sobel) to 5.2 ms. Tuning on frames of the harness `contour`
+variant (startup demo preset with average sampling, contour mode, steadiness
+12; images under ignored `docs/reports/phase10-visual/`, 3x nearest-neighbour
+zooms reviewed for 256): 192 drew strokes on foggy gradients and grass texture
+in kitten-knight, 320 and 400 began to lose the continent edges of earth-spin
+and the sword, 640 kept almost only the limb, and 256 kept outlines as strokes
+(sword bars, kitten outline, sphere limb, the horse's back, legs and rider)
+with only light stroke noise on flat texture. A temporary 8 px
+cell run read the same, with fewer and larger strokes (not kept). With
+the stroke-free flat ramp the race-horse and kitten-knight zooms were
+re-reviewed: bodies and grass read as a dim `, ; :` field and the strokes that
+remain are the real outlines, so 256 stays. Harness `contour` bytes and mean
+share of pixels that change per frame (`steady` for comparison): candle-flame
+113,437 / 0.50 % (149,132), earth-spin 654,139 / 9.56 % (580,197),
+kitten-knight 2,019,286 / 4.97 % (1,430,673), race-horse 360,916 / 13.55 %
+(205,409); the numbers with the default flat ramp were 114,779, 612,452,
+1,884,832 and 358,436 bytes. Tests: processing covers each of the
+four directions on synthetic steps and both diagonals (and with the bright side
+swapped), the 22.5 degree split on exact integer boundaries, flat fallback for
+seven luma levels, a flat ramp with strictly increasing ink and no stroke character, the edge level boundary (step of 63 against 64), clamping on
+1x1, 1xN, Nx1 and corner cells, invert keeping every stroke while flipping the
+flat glyph, contrast moving a weak edge across the level, the other modes being
+cell-local, text equal to `grid_glyph` for every cell and across batches,
+PNG tiles equal to single-glyph oracle renders, row batches equal to the full
+PNG, preview equal to the PNG oracle for three budgets (also for Binary, Ascii and Block), and Contour refused
+with classic sampling by `render`, `render_rows`, `text_rows` and
+`frame_dimensions`. Adapters test `contour` parsing, the sampling requirement
+and the unused ramp; a session test checks text, PNG and GIF of a stable
+animated grid (held step, jump released, budget-independent GIF). The WASM node
+tests cover the typings regex, the error wording, `contour` with an invalid
+ramp, and a text/PNG export of a step image at one-byte and large budgets; the
+generated `.d.ts` mode type is now `"binary" | "ascii" | "block" | "contour" |
+undefined`; `engine.ts` went back to `mode: RenderModeName` for `startPreview`
+and `startExport` (the `undefined` widening and its doc sentence are removed)
+and still typechecks. Formatting, workspace Clippy `-D
+warnings`, workspace tests, the `wasm32` check, the WASM node tests (128),
+desktop tests (160) and desktop Clippy pass; frontend typecheck and the
+`src/processing` Vitest run (450 tests) pass.
 
 ### 10.7 Expose motion and contour controls in the studio
 

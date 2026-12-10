@@ -486,7 +486,9 @@ impl ImageSession {
         #[wasm_bindgen(unchecked_param_type = "number")] font_size: &JsValue,
         #[wasm_bindgen(unchecked_param_type = "number")] threshold: &JsValue,
         #[wasm_bindgen(unchecked_param_type = "\"classic\" | \"average\"")] sampling: &JsValue,
-        #[wasm_bindgen(unchecked_param_type = "\"binary\" | \"ascii\" | \"block\" | undefined")]
+        #[wasm_bindgen(
+            unchecked_param_type = "\"binary\" | \"ascii\" | \"block\" | \"contour\" | undefined"
+        )]
         mode: &JsValue,
         #[wasm_bindgen(unchecked_param_type = "string | undefined")] ramp: &JsValue,
         #[wasm_bindgen(unchecked_param_type = "string | undefined")] foreground: &JsValue,
@@ -670,7 +672,9 @@ impl ImageSession {
         #[wasm_bindgen(unchecked_param_type = "number")] font_size: &JsValue,
         #[wasm_bindgen(unchecked_param_type = "number")] threshold: &JsValue,
         #[wasm_bindgen(unchecked_param_type = "\"classic\" | \"average\"")] sampling: &JsValue,
-        #[wasm_bindgen(unchecked_param_type = "\"binary\" | \"ascii\" | \"block\" | undefined")]
+        #[wasm_bindgen(
+            unchecked_param_type = "\"binary\" | \"ascii\" | \"block\" | \"contour\" | undefined"
+        )]
         mode: &JsValue,
         #[wasm_bindgen(unchecked_param_type = "string | undefined")] ramp: &JsValue,
         #[wasm_bindgen(unchecked_param_type = "string | undefined")] foreground: &JsValue,

@@ -652,3 +652,62 @@ fn a_smoothed_gif_export_is_deterministic_and_budget_independent() {
     assert_eq!(first, second);
     assert_eq!(changed_pixels(&first).0, SHADES.len());
 }
+
+fn contour(steadiness: u8) -> PreviewSettings {
+    PreviewSettings::new(5, 10, 128, Sampling::Average)
+        .unwrap()
+        .with_mode(RenderMode::Contour)
+        .unwrap()
+        .with_temporal(TemporalFilter::new(steadiness).unwrap())
+}
+
+fn step_session() -> Session {
+    let mut output = Cursor::new(Vec::new());
+    let mut encoder = GifEncoder::new(&mut output);
+    let frames: Vec<Frame> = [[0_u8, 0, 255, 255], [4, 0, 250, 255], [0, 90, 255, 255]]
+        .iter()
+        .map(|columns| {
+            let image = ImageBuffer::from_fn(WIDTH, HEIGHT, |x, _| {
+                let shade = columns[usize::try_from(x / CELL_SIZE).unwrap()];
+                Rgba([shade, shade, shade, 255])
+            });
+            Frame::from_parts(image, 0, 0, Delay::from_numer_denom_ms(100, 1))
+        })
+        .collect();
+    encoder.encode_frames(frames).unwrap();
+    drop(encoder);
+    let animation = decode_animation(&output.into_inner(), DecodeLimits::default())
+        .unwrap()
+        .expect("multi-frame GIF");
+    Session::new_animation(&animation).unwrap()
+}
+
+#[test]
+fn contour_text_png_and_gif_come_from_the_same_stable_grid() {
+    let settings = contour(BAND);
+    let mut session = step_session();
+    let text = export_frame(&mut session, 0, 1, settings, OutputKind::Text);
+    assert_eq!(text, b" ||@\n", "frame 1 holds the stable first-frame step");
+
+    let mut after = step_session();
+    for frame in 0..=1 {
+        preview(&mut after, u64::try_from(frame).unwrap(), frame, settings);
+    }
+    assert_eq!(
+        export_frame(&mut after, 9, 1, settings, OutputKind::Text),
+        text
+    );
+    assert_eq!(
+        export_frame(&mut after, 10, 1, settings, OutputKind::Png),
+        export_frame(&mut session, 1, 1, settings, OutputKind::Png)
+    );
+    let released =
+        String::from_utf8(export_frame(&mut session, 2, 2, settings, OutputKind::Text)).unwrap();
+    assert_eq!(released.lines().count(), 1);
+    assert_ne!(released.as_bytes(), text, "the jump releases the held cell");
+
+    let first = gif_export(&mut step_session(), 2, settings, u64::MAX);
+    let second = gif_export(&mut step_session(), 3, settings, 5);
+    assert_eq!(first, second);
+    assert_eq!(changed_pixels(&first).0, 3);
+}
