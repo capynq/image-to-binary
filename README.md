@@ -143,6 +143,21 @@ at the frame on screen. Playback follows each frame's delay and the GIF's loop
 count, holds while the window is hidden or the shown view is still rendering, and
 starts paused on the first frame when the system asks for reduced motion.
 
+A **Motion** group appears for animations. **Steadiness** (0–64, default 12)
+keeps a cell's previous sample until its brightness or colour moves by more
+than that many levels, so near-threshold cells stop flickering. **Smoothing**
+(0–90 %, default 0) eases each cell towards its new sample first; it calms fast
+flicker but blurs motion. Both build the frames in order from the first one, so
+a PNG or text export of the shown frame matches what plays. Animated GIF export
+stores only the region that changed after the first frame, and source-colour
+GIFs share one palette across all frames.
+
+`/compare.html` in the browser build shows the Phase 9 engine next to
+steadiness, smoothing and contour on sample GIFs, playing in sync, with change
+heatmaps, file sizes and per-frame change rates. Its assets come from
+`cargo run --release -p image-to-binary-adapters --example temporal_compare`;
+the sample credits are in `THIRD_PARTY_NOTICES.md`.
+
 The browser studio opens with a startup demo: `frontend/public/demo/kitten-knight.gif`
 in **Split** view, playing in a loop (paused under reduced motion), with its own
 preset of Classic binary, source colour, cell 5 px and font 14 px, and the divider

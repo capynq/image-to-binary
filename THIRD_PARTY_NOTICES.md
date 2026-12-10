@@ -83,3 +83,19 @@ opens at startup. It is included as a demo only.
 
 The file is not covered by the repository's GPL-3.0-only licence, and this
 notice grants no licence for it.
+
+## Comparison page sample GIFs
+
+`frontend/public/compare/sources/` holds the sample animations of the
+comparison page (`/compare.html`), and `frontend/public/compare/<sample>/`
+holds artwork rendered from them. They are included for demonstration only.
+
+| File | Source | Author | Licence | Changes |
+| --- | --- | --- | --- | --- |
+| `candle-flame.gif` | https://commons.wikimedia.org/wiki/File:Candle_flame_closeup_animation.gif | Jahobr | CC0 1.0 | First 3 s at 20 fps, 360 px wide, re-quantised |
+| `earth-spin.gif` | https://commons.wikimedia.org/wiki/File:EpicEarth-Globespin(2016May29).gif | NASA/EPIC, edit by Tdadamemd | Public domain | Scaled to 320 px, re-quantised |
+| `race-horse.gif` | https://commons.wikimedia.org/wiki/File:Muybridge_race_horse_animated.gif | Eadweard Muybridge | Public domain | None |
+| `kitten-knight.gif` | The startup demo GIF above | Unknown | Unknown | As described above |
+
+The kitten-knight entries carry the startup demo's unknown licence and are not
+covered by the repository's GPL-3.0-only licence.

@@ -16,9 +16,14 @@ const heifGlueAvailable =
 const heifGlue = heifGlueAvailable
   ? heifGlueBuilt
   : resolve(frontendRoot, 'src/processing/heif/unavailableGlue.ts')
+const pages = {
+  index: resolve(frontendRoot, 'index.html'),
+  compare: resolve(frontendRoot, 'compare.html'),
+}
 
 export default defineConfig({
   plugins: [react()],
+  input: pages,
   worker: {
     format: 'es',
   },

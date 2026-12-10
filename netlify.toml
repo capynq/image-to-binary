@@ -32,3 +32,13 @@
   for = "/demo/*"
   [headers.values]
     Cache-Control = "public, max-age=86400"
+
+[[headers]]
+  for = "/compare/*"
+  [headers.values]
+    Cache-Control = "public, max-age=86400"
+
+[[redirects]]
+  from = "/compare"
+  to = "/compare.html"
+  status = 301

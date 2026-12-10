@@ -1,4 +1,165 @@
 {
+  "compare": {
+    "documentTitle": "Steady animations, before and after | Image to Binary",
+    "skipLink": "Skip to the comparison",
+    "brand": "Image to Binary",
+    "brandHome": "Image to Binary studio",
+    "openStudio": "Open the studio",
+    "hero": {
+      "title": "Character art that holds still",
+      "lede": "Image to Binary turns animated GIFs into art made of characters. It used to convert every frame on its own, so cells near the threshold flipped back and forth and animations shimmered into noise.",
+      "follow": "Pick a clip and watch the old engine and the new techniques play it in sync."
+    },
+    "picker": {
+      "heading": "Pick a clip"
+    },
+    "samples": {
+      "candle-flame": {
+        "name": "Candle flame",
+        "note": "A busy flame on a still background, the classic case for shimmer."
+      },
+      "earth-spin": {
+        "name": "Spinning Earth",
+        "note": "Soft colour gradients that sit right on the threshold."
+      },
+      "race-horse": {
+        "name": "Race horse",
+        "note": "Strong outlines in motion, where edge strokes can follow the shape."
+      },
+      "kitten-knight": {
+        "name": "Kitten knight",
+        "note": "The studio's startup demo, with flat colours and fast moves."
+      }
+    },
+    "variants": {
+      "before": {
+        "name": "Before",
+        "description": "The previous engine: every frame converted on its own."
+      },
+      "steady": {
+        "name": "Steady",
+        "description": "A cell keeps its character until the picture under it really changes."
+      },
+      "smooth": {
+        "name": "Steady + smoothing",
+        "description": "Steady, plus cells ease towards new values over a few frames."
+      },
+      "contour": {
+        "name": "Contour",
+        "description": "Strokes follow the direction of edges, held steady."
+      }
+    },
+    "stage": {
+      "heading": "Side by side",
+      "techniqueLegend": "Compare with",
+      "noTechnique": "Only the previous engine's version exists for this clip so far.",
+      "missing": "Not generated for this clip.",
+      "original": "Original",
+      "loading": "Loading frames…",
+      "failed": "This animation could not be loaded. Reload the page to try again.",
+      "artworkLabel": "{name} version of {sample}",
+      "heatmapLabel": "Changed pixels in the {name} version of {sample}",
+      "originalLabel": "Original {sample} animation",
+      "thumbnailLabel": "First frame of {sample}"
+    },
+    "playback": {
+      "play": "Play",
+      "pause": "Pause",
+      "frame": "Frame",
+      "frameValue": "Frame {frame} of {count}",
+      "frameReadout": "{frame} / {count}",
+      "waiting": "Loading frames",
+      "reducedMotion": "Paused because your device asks for reduced motion. Press Play to watch.",
+      "unsupported": "This browser can't decode GIF frames here, so each animation plays on its own and can't be paused or scrubbed."
+    },
+    "flicker": {
+      "label": "Show flicker",
+      "hint": "Paints every pixel that changed since the previous frame pink. Less pink means a calmer animation."
+    },
+    "metrics": {
+      "heading": "By the numbers",
+      "size": "File size",
+      "sizeSmaller": "{percent}% smaller",
+      "sizeLarger": "{percent}% larger",
+      "sizeSame": "About the same size",
+      "sizeDetail": "{before} KB before, {after} KB with {name}",
+      "change": "Pixels changing each frame",
+      "calmer": "{factor}× calmer",
+      "busier": "{factor}× busier",
+      "changeSame": "About as busy",
+      "still": "Nothing changes",
+      "changeDetail": "{before}% before, {after}% with {name}",
+      "summarySeparator": ", ",
+      "chartTitle": "Share of pixels changing, frame by frame",
+      "chartSummary": "{series}: {mean}% of pixels change per frame on average.",
+      "chartTop": "{value}%",
+      "chartBottom": "0%",
+      "legendNow": "{value}% this frame",
+      "legendMean": "{value}% on average"
+    },
+    "how": {
+      "heading": "How it works",
+      "cards": [
+        {
+          "id": "steadiness",
+          "title": "Steadiness",
+          "body": "Each cell remembers what it showed last frame and keeps it unless the picture underneath moves by more than a small margin. Tiny wobbles no longer flip a 0 to a 1."
+        },
+        {
+          "id": "smoothing",
+          "title": "Smoothing",
+          "body": "Optionally, a cell moves only part of the way towards its new brightness each frame, so sudden flickers fade in instead of snapping."
+        },
+        {
+          "id": "regions",
+          "title": "Only what changed",
+          "body": "After the first frame, the GIF stores just the rectangle that changed. A calm animation leaves most of each frame empty, so the file shrinks."
+        },
+        {
+          "id": "palette",
+          "title": "One palette",
+          "body": "Colour GIFs now share one set of 255 colours across every frame, so colours stop shifting between frames and more frames can reuse earlier pixels."
+        },
+        {
+          "id": "contour",
+          "title": "Contour",
+          "body": "A new style that looks at neighbouring cells and draws -, /, | or \\ along strong edges, so outlines read as strokes instead of speckle."
+        }
+      ]
+    },
+    "credits": {
+      "heading": "Credits",
+      "items": [
+        {
+          "id": "candle",
+          "title": "Candle flame",
+          "detail": "by Jahobr, released under CC0 on Wikimedia Commons."
+        },
+        {
+          "id": "earth",
+          "title": "Spinning Earth",
+          "detail": "by NASA EPIC, public domain."
+        },
+        {
+          "id": "horse",
+          "title": "Race horse",
+          "detail": "by Eadweard Muybridge, public domain."
+        },
+        {
+          "id": "kitten",
+          "title": "Kitten knight",
+          "detail": "is the studio's startup demo. Its author and licence are unknown, and it is shown as a demo only."
+        }
+      ],
+      "note": "The sample animations keep their own terms and are not covered by the project's GPL-3.0 licence.",
+      "studio": "Try your own GIF in the studio"
+    },
+    "status": {
+      "loading": "Loading clips…",
+      "failed": "The comparison clips could not be loaded. Reload the page to try again.",
+      "empty": "No comparison clips are available yet."
+    }
+  },
   "studio": {
     "renderMode": {
       "contour": {

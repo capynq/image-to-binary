@@ -2998,8 +2998,23 @@ Proposed commit title: `feat: add the animation comparison page`
 
 Completion checklist:
 
-- [ ] Samples and notices added.
-- [ ] Page implemented and reviewed.
+- [x] Samples and notices added.
+- [x] Page implemented and reviewed.
+
+Validation: candle flame (CC0), Earth spin (NASA EPIC, public domain) and
+race horse (Muybridge, public domain) join the startup demo, with
+provenance in `THIRD_PARTY_NOTICES.md`; the kitten source reuses
+`/demo/kitten-knight.gif`. `before` outputs were rendered by the Phase 9
+engine at 10.1 and kept; `steady`, `smooth` and `contour` come from the
+final engine. `/compare.html` is a second Vite entry that decodes every view
+with `ImageDecoder` onto canvases driven by one clock, falls back to plain
+images without it, and shows heatmaps, sizes, change rates and a per-frame
+sparkline. Steady against before: candle flame 149 KB / 1.7 % against
+1,488 KB / 33.9 %, kitten-knight 1,431 KB / 12.5 % against 3,088 KB /
+42.5 %, race horse 205 KB / 22.5 % against 363 KB / 47.0 %, Earth spin
+580 KB / 31.9 % against 711 KB / 48.1 %. Typecheck, format, 1046 frontend
+tests and the build pass; Chromium checks at 1280 and 375 px covered sync,
+heatmaps, reduced motion, hidden tabs and the fallback.
 
 ## Subphase 0.1 validation record
 
