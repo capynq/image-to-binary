@@ -26,6 +26,7 @@ import type { Point, ViewportLayout, ViewportState } from './comparisonViewport'
 import type { PreviewSnapshot } from './processing/types'
 import type { FramePlayback } from './useFrameClock'
 import { Button } from './ui'
+import { PLAYBACK_LABELS, ZOOM_LABELS } from './ComparisonCanvas.constants'
 
 export interface ComparisonCanvasProps {
   readonly view: ViewMode
@@ -305,16 +306,16 @@ export function ComparisonCanvas({
     <section className="comparison-canvas" aria-label="Preview canvas">
       <div className="viewport-controls" role="group" aria-label="Zoom controls">
         <Button variant="secondary" onClick={() => apply({ kind: 'zoom', factor: 1 / 1.25 })}>
-          Zoom out
+          {ZOOM_LABELS.zoomOut}
         </Button>
         <Button variant="secondary" onClick={() => apply({ kind: 'zoom', factor: 1.25 })}>
-          Zoom in
+          {ZOOM_LABELS.zoomIn}
         </Button>
         <Button variant="secondary" onClick={() => apply({ kind: 'fit' })}>
-          Fit
+          {ZOOM_LABELS.fit}
         </Button>
         <Button variant="secondary" onClick={() => apply({ kind: 'actual' })}>
-          100%
+          {ZOOM_LABELS.actual}
         </Button>
         <output id={readoutId} className="zoom-readout">
           {zoomReadout(viewport, layout)}
@@ -428,7 +429,7 @@ export function ComparisonCanvas({
       {playback !== null && (
         <div className="playback-controls" role="group" aria-label="Animation controls">
           <Button variant="secondary" onClick={() => playback.setPlaying(!playback.playing)}>
-            {playback.playing ? 'Pause' : 'Play'}
+            {playback.playing ? PLAYBACK_LABELS.pause : PLAYBACK_LABELS.play}
           </Button>
           <input
             id={scrubberId}

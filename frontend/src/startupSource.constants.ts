@@ -10,6 +10,8 @@ export const STARTUP_DEMO: StartupSource = Object.freeze({
   url: '/demo/kitten-knight.gif',
   name: 'kitten-knight.gif',
   type: 'image/gif',
+  width: 400,
+  height: 300,
   view: 'split',
   split: 46,
   settings: Object.freeze({

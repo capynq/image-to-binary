@@ -11,6 +11,7 @@ import type { ImportInput, ProcessingAdapter } from './processing/types'
 import { createStudioController } from './state/controller'
 import type { StudioController } from './state/controller'
 import type { StartupSource } from './startupSource'
+import { STARTUP_PREVIEW_FADE_MS } from './StartupPreview.constants'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -18,6 +19,8 @@ const STARTUP: StartupSource = {
   url: '/demo/startup.gif',
   name: 'startup.gif',
   type: 'image/gif',
+  width: 400,
+  height: 300,
   settings: { ...DEFAULT_SETTINGS, cellSize: 5, colorMode: 'source' },
   view: 'split',
   split: 40,
@@ -31,6 +34,9 @@ let imports: ImportInput[]
 let fetchMock: ReturnType<typeof vi.fn>
 let reducedMotion: boolean
 let failImports: boolean
+let holdArtwork: Promise<void> | null
+let holdOriginal: Promise<void> | null
+let failArtwork: boolean
 
 async function settle(milliseconds = 0): Promise<void> {
   await act(async () => {
@@ -61,6 +67,9 @@ function buttonNamed(name: string): HTMLButtonElement | undefined {
 beforeEach(() => {
   reducedMotion = false
   failImports = false
+  holdArtwork = null
+  holdOriginal = null
+  failArtwork = false
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query.includes('reduce') && reducedMotion,
     media: query,
@@ -79,6 +88,12 @@ beforeEach(() => {
       imports.push(input)
       if (failImports) return Promise.reject(new Error('The image could not be decoded.'))
       return fake.adapter.import(session, input, context, onStage)
+    },
+    preview: async (session, source, settings, context, kind, progress, options) => {
+      if (kind === 'artwork' && holdArtwork !== null) await holdArtwork
+      if (kind === 'original' && holdOriginal !== null) await holdOriginal
+      if (kind === 'artwork' && failArtwork) throw new Error('The artwork could not be rendered.')
+      return fake.adapter.preview(session, source, settings, context, kind, progress, options)
     },
   }
   controller = createStudioController({ adapter })
@@ -224,5 +239,142 @@ describe('startup source', () => {
     await settle()
     expect(controller.getSnapshot().metadata).toBeNull()
     expect(controller.getSnapshot().settings).toEqual(DEFAULT_SETTINGS)
+  })
+})
+
+function placeholder(): HTMLElement | null {
+  return container.querySelector<HTMLElement>('.startup-preview')
+}
+
+function deferred(): { readonly promise: Promise<void>; readonly release: () => void } {
+  let release: () => void = () => undefined
+  const promise = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return { promise, release }
+}
+
+function holdFetch(): (response: Response) => void {
+  let release: (response: Response) => void = () => undefined
+  fetchMock.mockImplementation(
+    () =>
+      new Promise<Response>((resolve) => {
+        release = resolve
+      }),
+  )
+  return (response) => release(response)
+}
+
+describe('startup placeholder', () => {
+  it('plays the startup image natively with a loading cue before the bytes arrive', () => {
+    holdFetch()
+    mount()
+    const image = placeholder()?.querySelector('img')
+    expect(image?.getAttribute('src')).toBe('/demo/startup.gif')
+    expect(placeholder()?.querySelector('[role="progressbar"]')).not.toBeNull()
+    expect(container.querySelector('.empty-canvas')).toBeNull()
+    expect(container.querySelector('.busy-row')).toBeNull()
+    expect(buttonNamed('Open image')?.disabled).toBe(false)
+  })
+
+  it('stays up, without the busy row or a render button, until the artwork is ready', async () => {
+    const artwork = deferred()
+    holdArtwork = artwork.promise
+    mount()
+    await settle()
+    expect(controller.getSnapshot().original).not.toBeNull()
+    expect(controller.getSnapshot().artworkUpdating).toBe(true)
+    expect(placeholder()?.classList.contains('is-leaving')).toBe(false)
+    expect(container.querySelector('.empty-canvas')).toBeNull()
+    expect(container.querySelector('.busy-row')).toBeNull()
+    const frameButtons = [...container.querySelectorAll('.artifact-frame button')]
+    expect(frameButtons.map((button) => button.textContent?.trim())).not.toContain('Render artwork')
+    artwork.release()
+    await settle()
+    expect(placeholder()?.classList.contains('is-leaving')).toBe(true)
+    expect(buttonNamed('Pause')).toBeDefined()
+    await settle(STARTUP_PREVIEW_FADE_MS)
+    expect(placeholder()).toBeNull()
+  })
+
+  it('hides the busy row while the original preview renders under it', async () => {
+    holdOriginal = deferred().promise
+    mount()
+    await settle()
+    expect(controller.getSnapshot().status).toBe('processing')
+    expect(placeholder()).not.toBeNull()
+    expect(container.querySelector('.busy-row')).toBeNull()
+  })
+
+  it('goes when the startup artwork fails to render', async () => {
+    failArtwork = true
+    mount()
+    await settle()
+    expect(controller.getSnapshot().status).toBe('error')
+    expect(placeholder()).toBeNull()
+  })
+
+  it('never comes back once the view was shown', async () => {
+    mount()
+    await settle()
+    await settle(STARTUP_PREVIEW_FADE_MS)
+    expect(placeholder()).toBeNull()
+    act(() => controller.updateSettings({ ...controller.getSnapshot().settings, cellSize: 9 }))
+    await settle(STARTUP_PREVIEW_FADE_MS)
+    expect(placeholder()).toBeNull()
+  })
+
+  it('goes at once when the user loads the demo mid-render', async () => {
+    holdArtwork = deferred().promise
+    mount()
+    await settle()
+    expect(placeholder()).not.toBeNull()
+    act(() => buttonNamed('Load demo')?.click())
+    expect(placeholder()).toBeNull()
+    await settle()
+    expect(placeholder()).toBeNull()
+  })
+
+  it('goes at once when the user loads the demo before the bytes arrive', async () => {
+    const release = holdFetch()
+    mount()
+    act(() => buttonNamed('Load demo')?.click())
+    expect(placeholder()).toBeNull()
+    release(new Response(new Uint8Array([71])))
+    await settle()
+    expect(placeholder()).toBeNull()
+  })
+
+  it('goes when Escape cancels the startup render', async () => {
+    holdArtwork = deferred().promise
+    mount()
+    await settle()
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    await settle()
+    expect(placeholder()).toBeNull()
+  })
+
+  it('falls back to the empty canvas when the fetch fails', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(new Response('', { status: 404 })))
+    mount()
+    await settle()
+    expect(placeholder()).toBeNull()
+    expect(container.querySelector('.empty-canvas')).not.toBeNull()
+  })
+
+  it('falls back to the empty canvas when the startup import fails', async () => {
+    failImports = true
+    mount()
+    await settle()
+    expect(placeholder()).toBeNull()
+    expect(container.querySelector('.empty-canvas')).not.toBeNull()
+  })
+
+  it('is never shown without a startup source', () => {
+    mount(null)
+    expect(placeholder()).toBeNull()
+    expect(container.querySelector('.empty-canvas')).not.toBeNull()
   })
 })

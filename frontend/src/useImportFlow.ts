@@ -32,6 +32,11 @@ export interface ImportFlow {
   readonly dragActive: boolean
   /** The source `openPreset` opened, while its settings are still the preset in effect. */
   readonly presetSource: StudioMetadata | null
+  /**
+   * True from `openPreset` until that import fails or the user steers elsewhere: another import, a
+   * cancel, a reset, a view change or a manual render. A successful preset import leaves it set.
+   */
+  readonly presetPending: boolean
   /** Resolves once the picker has settled: at once in the browser, after the dialog in the shell. */
   openPicker(): Promise<void>
   onInputChange(event: ChangeEvent<HTMLInputElement>): void
@@ -82,6 +87,7 @@ export function useImportFlow(
   const [dragActive, setDragActive] = useState(false)
   const preset = useRef<StudioSettings | null>(null)
   const [presetSource, setPresetSource] = useState<StudioMetadata | null>(null)
+  const [presetPending, setPresetPending] = useState(false)
 
   useEffect(
     () => () => {
@@ -108,15 +114,23 @@ export function useImportFlow(
       const token = ++intent.current
       const before = controller.getSnapshot().metadata
       setLocalError(null)
+      setPresetPending(settings !== null)
+      const settle = (): void => {
+        if (intent.current === token) setPresetPending(false)
+      }
       try {
         await start()
       } catch {
         if (settings !== null && intent.current === token) controller.reset()
+        settle()
         return
       }
       if (intent.current !== token) return
       const after = controller.getSnapshot()
-      if (after.status !== 'ready' || after.metadata === null || after.metadata === before) return
+      if (after.status !== 'ready' || after.metadata === null || after.metadata === before) {
+        settle()
+        return
+      }
       releasePreset()
       if (settings !== null) {
         controller.updateSettings(settings)
@@ -128,6 +142,7 @@ export function useImportFlow(
       try {
         await controller.preview('original')
       } catch {
+        settle()
         return
       }
     },
@@ -224,6 +239,7 @@ export function useImportFlow(
    */
   const selectView = useCallback(
     (mode: ViewMode, startFrame = 0): void => {
+      setPresetPending(false)
       wanted.current = mode
       setView(mode)
       const current = controller.getSnapshot()
@@ -254,6 +270,7 @@ export function useImportFlow(
   /** Render keeps the split view, so a re-render after a settings change does not drop the comparison. */
   const renderArtwork = useCallback(
     (startFrame = 0): void => {
+      setPresetPending(false)
       wanted.current = wanted.current === 'split' ? 'split' : 'artwork'
       setView(wanted.current)
       const current = controller.getSnapshot()
@@ -272,11 +289,13 @@ export function useImportFlow(
 
   const cancel = useCallback((): void => {
     intent.current += 1
+    setPresetPending(false)
     controller.cancel()
   }, [controller])
 
   const reset = useCallback((): void => {
     intent.current += 1
+    setPresetPending(false)
     dragDepth.current = 0
     setDragActive(false)
     setLocalError(null)
@@ -325,6 +344,7 @@ export function useImportFlow(
     localError,
     dragActive,
     presetSource,
+    presetPending,
     openPicker,
     onInputChange,
     loadDemo,

@@ -8,6 +8,9 @@ export interface StartupSource {
   /** File name the import reports, as if the image had been opened. */
   readonly name: string
   readonly type: string
+  /** Pixel size of the image, so its loading placeholder takes the place the view will fill. */
+  readonly width: number
+  readonly height: number
   readonly settings: StudioSettings
   readonly view: ViewMode
   /** Divider position of the split view, in percent, while this source is shown. */

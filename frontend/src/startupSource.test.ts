@@ -8,6 +8,8 @@ const SOURCE: StartupSource = {
   url: '/demo/sample.gif',
   name: 'sample.gif',
   type: 'image/gif',
+  width: 400,
+  height: 300,
   settings: DEFAULT_SETTINGS,
   view: 'split',
   split: 40,

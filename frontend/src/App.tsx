@@ -18,6 +18,8 @@ import type { StudioController } from './state/controller'
 import { IMPORT_ACCEPT, IMPORT_GUIDANCE, useImportFlow } from './useImportFlow'
 import { useStudio } from './useStudio'
 import { useStartupSource } from './useStartupSource'
+import { useStartupPreview } from './useStartupPreview'
+import { StartupPreview } from './StartupPreview'
 import type { StartupSource } from './startupSource'
 import { useAutoRender } from './useAutoRender'
 import { useDecodedFrames, useFrameClock } from './useFrameClock'
@@ -117,7 +119,7 @@ export interface AppProps {
 export default function App({ controller, native, menu = null, startup = null }: AppProps) {
   const { snapshot } = useStudio(controller)
   const flow = useImportFlow(controller, native)
-  useStartupSource(startup, controller, flow.openPreset)
+  const startupFetch = useStartupSource(startup, controller, flow.openPreset)
   const hintId = useId()
   const [themeChoice, setThemeChoice] = useState<ThemeChoice>(readThemeChoice)
   const [systemTheme, setSystemTheme] = useState<Theme>(currentSystemTheme)
@@ -222,6 +224,14 @@ export default function App({ controller, native, menu = null, startup = null }:
     ready: framesDecoded && viewReady,
   })
   const frame = clock.frame
+  const startupPhase = useStartupPreview({
+    fetch: startupFetch,
+    snapshot,
+    presetPending: flow.presetPending,
+    revealed: hasSource && flow.presetSource === snapshot.metadata && viewReady && framesDecoded,
+  })
+  const startupShown = startup !== null && startupPhase !== 'gone'
+  const startupLoading = startupShown && startupPhase === 'loading'
   const playback: FramePlayback | null =
     snapshot.animation === null
       ? null
@@ -445,7 +455,8 @@ export default function App({ controller, native, menu = null, startup = null }:
       description: draftBlockedText,
     },
   ]
-  const statusBusyLabel = isBusy && snapshot.status !== 'exporting' ? busyLabel : null
+  const statusBusyLabel =
+    isBusy && snapshot.status !== 'exporting' && !startupLoading ? busyLabel : null
   const artworkShown = viewReady && !isOriginal
   const refreshing = artworkShown && artworkRefreshing
 
@@ -537,8 +548,8 @@ export default function App({ controller, native, menu = null, startup = null }:
             />
           </div>
           <div
-            className={`artifact-frame ${viewReady ? 'has-fixture' : ''} ${refreshing ? 'is-refreshing' : ''}`}
-            aria-busy={refreshing || undefined}
+            className={`artifact-frame ${viewReady || startupShown ? 'has-fixture' : ''} ${startupShown ? 'has-startup' : ''} ${refreshing ? 'is-refreshing' : ''}`}
+            aria-busy={refreshing || startupLoading || undefined}
           >
             {snapshot.metadata !== null && (
               <div className="canvas-slot" hidden={!viewReady}>
@@ -556,7 +567,10 @@ export default function App({ controller, native, menu = null, startup = null }:
                 />
               </div>
             )}
-            {!viewReady && (
+            {startup !== null && startupShown && (
+              <StartupPreview source={startup} leaving={startupPhase === 'leaving'} />
+            )}
+            {!viewReady && !startupShown && (
               <EmptyCanvas
                 hasSource={hasSource}
                 isBusy={isBusy}
@@ -571,7 +585,7 @@ export default function App({ controller, native, menu = null, startup = null }:
               />
             )}
             <div className="canvas-status" role="status" aria-live="polite">
-              {refreshing && <span className="updating-badge">Updating…</span>}
+              {refreshing && !startupLoading && <span className="updating-badge">Updating…</span>}
             </div>
           </div>
           <p className="canvas-caption" id={hintId}>
