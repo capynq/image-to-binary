@@ -7,7 +7,9 @@ import CompareHero from './CompareHero'
 import CompareStage from './CompareStage'
 import { copy } from './copy'
 import HowItWorks from './HowItWorks'
+import PickerPlaceholder from './PickerPlaceholder'
 import SamplePicker from './SamplePicker'
+import StagePlaceholder from './StagePlaceholder'
 import { resolveTechnique } from './techniques'
 import { useGifSupport } from './useGifSupport'
 import { useManifest } from './useManifest'
@@ -21,12 +23,8 @@ export default function ComparePage() {
 
   const samples = manifest.status === 'ready' ? manifest.manifest.samples : []
   const sample = samples.find((entry) => entry.id === chosenSample) ?? samples[0]
-  const status =
-    manifest.status === 'failed'
-      ? copy.status.failed
-      : manifest.status === 'empty'
-        ? copy.status.empty
-        : copy.status.loading
+  const loading = manifest.status === 'loading'
+  const status = manifest.status === 'failed' ? copy.status.failed : copy.status.empty
 
   return (
     <>
@@ -37,6 +35,7 @@ export default function ComparePage() {
       <main className="cmp-main">
         <div className="cmp-intro">
           <CompareHero />
+          {loading ? <PickerPlaceholder /> : null}
           {sample === undefined ? null : (
             <SamplePicker
               samples={samples}
@@ -46,7 +45,14 @@ export default function ComparePage() {
             />
           )}
         </div>
-        {sample === undefined ? (
+        {loading ? (
+          <>
+            <p className="cmp-visually-hidden" role="status">
+              {copy.status.loading}
+            </p>
+            <StagePlaceholder />
+          </>
+        ) : sample === undefined ? (
           <p className="cmp-status" role={manifest.status === 'failed' ? 'alert' : 'status'}>
             {status}
           </p>

@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ComparePage from './ComparePage'
+import { copy } from './copy'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -71,6 +72,20 @@ function respond(body: unknown, status = 200): void {
     'fetch',
     vi.fn(async () => new Response(JSON.stringify(body), { status })),
   )
+}
+
+function deferManifest(): (body: unknown) => void {
+  let release: (response: Response) => void = () => undefined
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          release = resolve
+        }),
+    ),
+  )
+  return (body) => release(new Response(JSON.stringify(body), { status: 200 }))
 }
 
 async function settle(): Promise<void> {
@@ -212,9 +227,34 @@ describe('ComparePage without frame decoding', () => {
     expect(container.querySelectorAll('.cmp-spark-line')).toHaveLength(1)
   })
 
+  it('holds the picker and stage shapes while the manifest loads, then swaps in the content', async () => {
+    const release = deferManifest()
+    await renderPage()
+    const status = container.querySelector('[role="status"]')
+    expect(status?.textContent).toBe(copy.status.loading)
+    expect(status?.classList.contains('cmp-visually-hidden')).toBe(true)
+    expect(container.querySelector('.cmp-status, .cmp-stage, input[type="radio"]')).toBeNull()
+    const picker = container.querySelector('.cmp-intro > .cmp-picker.cmp-placeholder')
+    expect(picker?.getAttribute('aria-hidden')).toBe('true')
+    expect(picker?.querySelectorAll('.cmp-sample > .cmp-thumb-frame')).toHaveLength(4)
+    const stage = container.querySelector('.cmp-main > .cmp-stage-placeholder')
+    expect(stage?.getAttribute('aria-hidden')).toBe('true')
+    expect(stage?.querySelectorAll('.cmp-technique')).toHaveLength(4)
+    expect(stage?.querySelectorAll('.cmp-view .cmp-media-frame')).toHaveLength(2)
+
+    await act(async () => release(manifest))
+    await settle()
+    expect(container.querySelector('.cmp-placeholder')).toBeNull()
+    expect(container.textContent).not.toContain(copy.status.loading)
+    expect(container.querySelector('.cmp-stage')).not.toBeNull()
+    expect(container.querySelectorAll('.cmp-picker .cmp-sample-input')).toHaveLength(3)
+  })
+
   it('reports a manifest that cannot be loaded', async () => {
     respond({ error: true }, 500)
     await renderPage()
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('could not be loaded')
+    expect(container.querySelector('.cmp-status')?.getAttribute('role')).toBe('alert')
+    expect(container.querySelector('.cmp-placeholder')).toBeNull()
   })
 })

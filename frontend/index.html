@@ -11,10 +11,552 @@
       content="Image to Binary turns image fixtures into precise, readable character artifacts."
     />
     <title>Image to Binary</title>
+    <script>
+      try {
+        const choice = localStorage.getItem('image-to-binary-theme-choice')
+        if (choice === 'light' || choice === 'dark') document.documentElement.dataset.theme = choice
+      } catch {}
+    </script>
+    <style>
+      /* Pre-bundle skeleton that React replaces on mount. Tokens repeat src/styles.css under the
+         same names and theme selectors; layout rules mirror .app-shell so the swap moves nothing. */
+      :root {
+        color-scheme: dark;
+        --dark-base: #0e1118;
+        --dark-surface: #171b23;
+        --dark-panel-raised: #2a3342;
+        --dark-text: #f1f4fa;
+        --dark-faint: #939fb3;
+        --dark-accent: #7392ff;
+        --dark-accent-strong: #a6b8ff;
+        --dark-border: #303a4b;
+        --light-base: #f3f5fa;
+        --light-surface: #ffffff;
+        --light-panel-raised: #dde4f0;
+        --light-text: #182032;
+        --light-faint: #4f5c73;
+        --light-accent: #244bc5;
+        --light-accent-strong: #18399f;
+        --light-border: #cad2e0;
+        --base: var(--dark-base);
+        --surface: var(--dark-surface);
+        --panel-raised: var(--dark-panel-raised);
+        --text: var(--dark-text);
+        --faint: var(--dark-faint);
+        --accent: var(--dark-accent);
+        --accent-strong: var(--dark-accent-strong);
+        --border: var(--dark-border);
+      }
+      :root[data-theme='light'] {
+        color-scheme: light;
+        --base: var(--light-base);
+        --surface: var(--light-surface);
+        --panel-raised: var(--light-panel-raised);
+        --text: var(--light-text);
+        --faint: var(--light-faint);
+        --accent: var(--light-accent);
+        --accent-strong: var(--light-accent-strong);
+        --border: var(--light-border);
+      }
+      @media (prefers-color-scheme: light) {
+        :root:not([data-theme='dark']) {
+          color-scheme: light;
+          --base: var(--light-base);
+          --surface: var(--light-surface);
+          --panel-raised: var(--light-panel-raised);
+          --text: var(--light-text);
+          --faint: var(--light-faint);
+          --accent: var(--light-accent);
+          --accent-strong: var(--light-accent-strong);
+          --border: var(--light-border);
+        }
+      }
+      body {
+        margin: 0;
+      }
+      .boot-status {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        border: 0;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .boot {
+        min-width: 320px;
+        height: 100vh;
+        height: 100dvh;
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        background: var(--base);
+        color: var(--text);
+        font-family: 'Segoe UI Variable', 'SF Pro Display', system-ui, sans-serif;
+        font-size: 1rem;
+        font-synthesis: none;
+        line-height: normal;
+        user-select: none;
+        cursor: progress;
+      }
+      .boot,
+      .boot * {
+        box-sizing: border-box;
+      }
+      .boot-bone {
+        border-radius: 4px;
+        background: var(--panel-raised);
+        color: transparent;
+        forced-color-adjust: none;
+        animation: boot-pulse 1.6s ease-in-out infinite;
+        -webkit-box-decoration-break: clone;
+        box-decoration-break: clone;
+      }
+      @keyframes boot-pulse {
+        50% {
+          opacity: 0.55;
+        }
+      }
+      .boot-header {
+        min-height: 72px;
+        padding: 14px clamp(16px, 3vw, 40px);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        border-bottom: 1px solid var(--border);
+        background: var(--surface);
+        background: color-mix(in srgb, var(--surface) 86%, transparent);
+      }
+      .boot-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 44px;
+        font-weight: 660;
+        letter-spacing: -0.02em;
+      }
+      .boot-mark {
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        border: 1px solid var(--accent);
+        color: var(--accent-strong);
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 18px;
+      }
+      .boot-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .boot-button {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 9px 15px;
+        border: 1px solid transparent;
+        border-radius: 5px;
+        font-weight: 650;
+      }
+      .boot-choice {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        min-width: 0;
+        max-width: 100%;
+      }
+      .boot-options {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .boot-option {
+        flex: 1 1 0;
+        min-width: min-content;
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 0 12px;
+        border: 1px solid transparent;
+        font-size: 0.9rem;
+      }
+      .boot-cue {
+        flex: none;
+        width: 1.15em;
+        height: 1.15em;
+        font-size: 0.7rem;
+      }
+      .boot-workspace {
+        min-height: 0;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 320px;
+        grid-template-rows: minmax(0, 1fr);
+      }
+      .boot-column {
+        min-width: 0;
+        min-height: 0;
+        display: grid;
+        grid-template-rows: auto minmax(16rem, 1fr) auto;
+        gap: 18px;
+        padding: clamp(20px, 4vw, 48px);
+        overflow: hidden;
+      }
+      .boot-toolbar {
+        min-width: 0;
+        display: flex;
+        align-items: end;
+        justify-content: space-between;
+        gap: 24px;
+        flex-wrap: wrap;
+      }
+      .boot-titles {
+        min-width: 0;
+      }
+      .boot-eyebrow {
+        display: block;
+        margin: 0 0 6px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+      }
+      .boot-heading {
+        display: block;
+        max-width: 590px;
+        font-size: clamp(1.35rem, 2.4vw, 2.25rem);
+        font-weight: 700;
+        line-height: 1.08;
+        letter-spacing: -0.045em;
+      }
+      .boot-toggle {
+        min-width: 0;
+        max-width: 100%;
+        border-radius: 6px;
+        background: var(--surface);
+      }
+      .boot-toggle .boot-options {
+        gap: 3px;
+      }
+      .boot-toggle .boot-option {
+        padding: 6px 11px;
+        font-size: 0.85rem;
+      }
+      .boot-option.boot-selected {
+        padding: 7px 9px;
+        border-width: 2px;
+        font-weight: 650;
+      }
+      .boot-frame {
+        min-width: 0;
+        min-height: 16rem;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 12px;
+        border: 1px solid var(--border);
+        background: var(--base);
+      }
+      .boot-spacer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        visibility: hidden;
+      }
+      .boot-readout {
+        min-width: 7.5em;
+        padding: 0 4px;
+        font-size: 0.85rem;
+      }
+      .boot-scrubber {
+        flex: 1 1 160px;
+        min-width: 0;
+        min-height: 44px;
+        margin: 2px;
+      }
+      .boot-well {
+        flex: 1 1 auto;
+        min-width: 0;
+        min-height: 16rem;
+        border: 1px solid var(--border);
+      }
+      .boot-caption {
+        display: block;
+        font-size: 0.85rem;
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+      }
+      .boot-inspector {
+        min-width: 0;
+        border-left: 1px solid var(--border);
+        background: var(--surface);
+        overflow: hidden;
+      }
+      .boot-inspector-toggle {
+        display: none;
+        padding: 14px 20px;
+        border-bottom: 1px solid var(--border);
+        font-weight: 700;
+      }
+      .boot-inspector-content {
+        padding: 24px 20px 30px;
+      }
+      .boot-section {
+        display: grid;
+        align-content: start;
+      }
+      .boot-section-heading {
+        display: block;
+        margin-bottom: 22px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      .boot-field {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 17px 0 8px;
+        font-size: 0.85rem;
+      }
+      .boot-slider {
+        height: 44px;
+        margin: 2px 0;
+        display: flex;
+        align-items: center;
+      }
+      .boot-track {
+        flex: 1 1 auto;
+        height: 6px;
+      }
+      .boot-modes {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .boot-mode {
+        min-height: 44px;
+      }
+      .boot-hint {
+        margin-top: 10px;
+        font-size: 0.8rem;
+      }
+      .boot-footer {
+        min-height: 46px;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 9px 12px;
+        padding: 11px clamp(16px, 3vw, 40px);
+        border-top: 1px solid var(--border);
+        font-size: 0.8rem;
+      }
+      .boot-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--faint);
+      }
+      .boot-label {
+        width: 8em;
+      }
+      .boot-note {
+        min-width: 0;
+        margin-left: auto;
+        overflow-wrap: anywhere;
+      }
+      @media (max-width: 1199px) and (min-width: 768px) {
+        .boot {
+          height: auto;
+          min-height: 100vh;
+          min-height: 100dvh;
+        }
+        .boot-workspace {
+          display: block;
+        }
+        .boot-column {
+          overflow: visible;
+        }
+        .boot-frame {
+          min-height: clamp(360px, 55vw, 600px);
+        }
+        .boot-inspector {
+          border-top: 1px solid var(--border);
+          border-left: 0;
+          overflow: visible;
+        }
+        .boot-inspector-toggle {
+          display: flex;
+        }
+        .boot-inspector-content {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+          gap: 24px;
+        }
+      }
+      @media (max-width: 767px) {
+        .boot {
+          height: auto;
+          min-height: 100vh;
+          min-height: 100svh;
+          display: block;
+        }
+        .boot-header {
+          align-items: flex-start;
+          flex-wrap: wrap;
+        }
+        .boot-actions {
+          width: 100%;
+        }
+        .boot-actions > .boot-button {
+          flex: 1 1 auto;
+        }
+        .boot-workspace {
+          display: block;
+        }
+        .boot-column {
+          padding: 24px 16px 30px;
+        }
+        .boot-toolbar {
+          align-items: start;
+        }
+        .boot-frame {
+          min-height: clamp(330px, 70vw, 520px);
+        }
+        .boot-inspector {
+          border-top: 1px solid var(--border);
+          border-left: 0;
+          overflow: visible;
+        }
+        .boot-inspector-content {
+          padding: 22px 16px 28px;
+        }
+        .boot-note {
+          width: 100%;
+          margin-left: 20px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-bone {
+          animation: none;
+        }
+      }
+    </style>
   </head>
   <body>
     <div id="root">
-      <p role="status" aria-live="polite">Loading Image to Binary…</p>
+      <p class="boot-status" role="status" aria-live="polite">Loading Image to Binary…</p>
+      <div class="boot" aria-hidden="true">
+        <div class="boot-header">
+          <span class="boot-brand">
+            <span class="boot-mark">▦</span>
+            <span>Image to Binary</span>
+          </span>
+          <span class="boot-actions">
+            <span class="boot-button boot-bone">Open image</span>
+            <span class="boot-button boot-bone">Load demo</span>
+            <span class="boot-button boot-bone">Reset</span>
+            <span class="boot-choice">
+              <span class="boot-options">
+                <span class="boot-option boot-selected boot-bone"
+                  >System<span class="boot-cue"></span
+                ></span>
+                <span class="boot-option boot-bone">Light<span class="boot-cue"></span></span>
+                <span class="boot-option boot-bone">Dark<span class="boot-cue"></span></span>
+              </span>
+            </span>
+          </span>
+        </div>
+        <div class="boot-workspace">
+          <div class="boot-column">
+            <div class="boot-toolbar">
+              <div class="boot-titles">
+                <span class="boot-eyebrow"><span class="boot-bone">Artifact workspace</span></span>
+                <span class="boot-heading"><span class="boot-bone">Original image</span></span>
+              </div>
+              <span class="boot-toggle">
+                <span class="boot-options">
+                  <span class="boot-option boot-selected boot-bone"
+                    >Original<span class="boot-cue"></span
+                  ></span>
+                  <span class="boot-option boot-bone">Artwork<span class="boot-cue"></span></span>
+                  <span class="boot-option boot-bone">Split<span class="boot-cue"></span></span>
+                </span>
+              </span>
+            </div>
+            <div class="boot-frame">
+              <span class="boot-spacer">
+                <span class="boot-button">Zoom out</span>
+                <span class="boot-button">Zoom in</span>
+                <span class="boot-button">Fit</span>
+                <span class="boot-button">100%</span>
+                <span class="boot-readout">&nbsp;</span>
+              </span>
+              <span class="boot-well"></span>
+              <span class="boot-spacer">
+                <span class="boot-button">Pause</span>
+                <span class="boot-scrubber"></span>
+                <span class="boot-readout">&nbsp;</span>
+              </span>
+            </div>
+            <span class="boot-caption"
+              ><span class="boot-bone"
+                >Drop one AVIF, BMP, GIF, HEIC, HEIF, JPEG, PNG, TIFF or WebP image anywhere in this
+                window, or use Open image.</span
+              ></span
+            >
+          </div>
+          <div class="boot-inspector">
+            <span class="boot-inspector-toggle"><span class="boot-bone">Inspector</span></span>
+            <div class="boot-inspector-content">
+              <div class="boot-section">
+                <span class="boot-section-heading"><span class="boot-bone">Rendering</span></span>
+                <span class="boot-field"
+                  ><span class="boot-bone">Cell size</span><span class="boot-bone">5px</span></span
+                >
+                <span class="boot-slider"><span class="boot-track boot-bone"></span></span>
+                <span class="boot-field"
+                  ><span class="boot-bone">Font size</span><span class="boot-bone">14px</span></span
+                >
+                <span class="boot-slider"><span class="boot-track boot-bone"></span></span>
+                <span class="boot-field"><span class="boot-bone">Render mode</span></span>
+                <span class="boot-modes">
+                  <span class="boot-mode boot-bone"></span>
+                  <span class="boot-mode boot-bone"></span>
+                  <span class="boot-mode boot-bone"></span>
+                  <span class="boot-mode boot-bone"></span>
+                </span>
+                <span class="boot-hint"
+                  ><span class="boot-bone">Binary 0 / 1 output, split at the threshold.</span></span
+                >
+                <span class="boot-field"
+                  ><span class="boot-bone">Threshold</span><span class="boot-bone">128</span></span
+                >
+                <span class="boot-slider"><span class="boot-track boot-bone"></span></span>
+              </div>
+              <div class="boot-section">
+                <span class="boot-section-heading"><span class="boot-bone">Export</span></span>
+                <span class="boot-field"><span class="boot-bone">Format</span></span>
+                <span class="boot-modes">
+                  <span class="boot-mode boot-bone"></span>
+                  <span class="boot-mode boot-bone"></span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="boot-footer">
+          <span class="boot-dot"></span>
+          <span class="boot-label boot-bone">&nbsp;</span>
+          <span class="boot-note"
+            ><span class="boot-bone">Images are processed locally on this device.</span></span
+          >
+        </div>
+      </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

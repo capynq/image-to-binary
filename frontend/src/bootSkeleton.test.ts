@@ -1,0 +1,93 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { THEME_CHOICE_KEY } from './appearance'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const read = (path: string) => readFileSync(resolve(here, path), 'utf8')
+
+const PAGES = [
+  { name: 'studio', html: read('../index.html'), css: read('./styles.css') },
+  { name: 'comparison', html: read('../compare.html'), css: read('./compare/compare.css') },
+] as const
+
+function between(text: string, start: string, end: string): string {
+  const from = text.indexOf(start)
+  const to = text.indexOf(end, from + start.length)
+  if (from < 0 || to < 0) throw new Error(`missing ${start} … ${end}`)
+  return text.slice(from + start.length, to)
+}
+
+function customProperties(css: string): string[] {
+  return [...css.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(
+    ([, name = '', value = '']) => `${name}: ${value.replace(/\s+/g, ' ').trim()}`,
+  )
+}
+
+function runThemeScript(stored: string | null | Error): string | undefined {
+  const script = between(PAGES[0].html, '<script>', '</script>')
+  const dataset: Record<string, string> = {}
+  const storage = {
+    getItem(key: string) {
+      if (stored instanceof Error) throw stored
+      return key === THEME_CHOICE_KEY ? stored : null
+    },
+  }
+  const run = new Function('localStorage', 'document', script) as (
+    storage: unknown,
+    document: unknown,
+  ) => void
+  run(storage, { documentElement: { dataset } })
+  return dataset['theme']
+}
+
+describe('static first-paint skeletons', () => {
+  for (const page of PAGES) {
+    const style = between(page.html, '<style>', '</style>')
+    const root = between(page.html, '<div id="root">', '<script type="module"')
+
+    it(`${page.name}: declares every token with the same value as its page stylesheet`, () => {
+      const source = new Set(customProperties(page.css))
+      const copied = customProperties(style)
+      expect(copied.length).toBeGreaterThan(0)
+      expect(copied.filter((declaration) => !source.has(declaration))).toEqual([])
+    })
+
+    it(`${page.name}: keeps a status for assistive tech and hides the decorative skeleton`, () => {
+      expect(root).toMatch(
+        /<p class="boot-status" role="status" aria-live="polite">Loading [^<]+…<\/p>/,
+      )
+      expect(root).toContain('<div class="boot" aria-hidden="true">')
+    })
+
+    it(`${page.name}: uses only boot classes and no inline style attributes`, () => {
+      const classes = [...root.matchAll(/class="([^"]*)"/g)].flatMap(([, list = '']) =>
+        list.split(/\s+/),
+      )
+      expect(classes.length).toBeGreaterThan(0)
+      expect(classes.filter((name) => !name.startsWith('boot'))).toEqual([])
+      expect(root).not.toMatch(/\sstyle=/)
+    })
+
+    it(`${page.name}: stops the skeleton pulse for reduced motion`, () => {
+      expect(style).toMatch(
+        /@media \(prefers-reduced-motion: reduce\) \{\s*\.boot-bone \{\s*animation: none;/,
+      )
+    })
+  }
+
+  it('studio: applies only an explicit stored theme before first paint', () => {
+    expect(runThemeScript('light')).toBe('light')
+    expect(runThemeScript('dark')).toBe('dark')
+    expect(runThemeScript('system')).toBeUndefined()
+    expect(runThemeScript('sepia')).toBeUndefined()
+    expect(runThemeScript(null)).toBeUndefined()
+    expect(runThemeScript(new Error('storage blocked'))).toBeUndefined()
+  })
+
+  it('comparison: has no theme script, because the page follows the system scheme only', () => {
+    expect(PAGES[1].html).not.toContain('<script>')
+    expect(PAGES[1].css).not.toContain('data-theme')
+  })
+})

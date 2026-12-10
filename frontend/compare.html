@@ -11,10 +11,458 @@
       content="See how Image to Binary keeps animated character art steady: the old engine and the new techniques side by side, playing in sync."
     />
     <title>Steady animations, before and after | Image to Binary</title>
+    <style>
+      /* Pre-bundle skeleton that React replaces on mount. Tokens repeat src/compare/compare.css
+         under the same names; layout rules mirror its header, intro and stage. */
+      :root {
+        color-scheme: dark;
+        --base: #0e1118;
+        --surface: #171b23;
+        --panel-raised: #2a3342;
+        --text: #f1f4fa;
+        --accent: #7392ff;
+        --accent-strong: #a6b8ff;
+        --border: #303a4b;
+        --well: #0b0f16;
+        --mono: 'IBM Plex Mono', ui-monospace, monospace;
+        --page-pad: clamp(16px, 4vw, 48px);
+        --page-width: 1240px;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          color-scheme: light;
+          --base: #f3f5fa;
+          --surface: #ffffff;
+          --panel-raised: #dde4f0;
+          --text: #182032;
+          --accent: #244bc5;
+          --accent-strong: #18399f;
+          --border: #cad2e0;
+        }
+      }
+      body {
+        margin: 0;
+      }
+      .boot-status {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        border: 0;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .boot {
+        min-width: 320px;
+        min-height: 100vh;
+        min-height: 100dvh;
+        background: var(--base);
+        color: var(--text);
+        font-family: 'Segoe UI Variable', 'SF Pro Display', system-ui, sans-serif;
+        font-size: 1rem;
+        font-synthesis: none;
+        line-height: 1.5;
+        user-select: none;
+        cursor: progress;
+      }
+      .boot,
+      .boot * {
+        box-sizing: border-box;
+      }
+      .boot-bone {
+        border-radius: 4px;
+        background: var(--panel-raised);
+        color: transparent;
+        forced-color-adjust: none;
+        animation: boot-pulse 1.6s ease-in-out infinite;
+        -webkit-box-decoration-break: clone;
+        box-decoration-break: clone;
+      }
+      @keyframes boot-pulse {
+        50% {
+          opacity: 0.55;
+        }
+      }
+      .boot-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        min-height: 72px;
+        padding: 14px var(--page-pad);
+        border-bottom: 1px solid var(--border);
+        background: var(--surface);
+      }
+      .boot-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 44px;
+        font-weight: 660;
+        letter-spacing: -0.02em;
+      }
+      .boot-mark {
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        border: 1px solid var(--accent);
+        color: var(--accent-strong);
+        font-family: var(--mono);
+        font-size: 18px;
+      }
+      .boot-button {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 9px 16px;
+        border: 1px solid transparent;
+        border-radius: 5px;
+        font-weight: 650;
+      }
+      .boot-main {
+        display: grid;
+        gap: clamp(32px, 5vw, 64px);
+        width: 100%;
+        max-width: var(--page-width);
+        margin: 0 auto;
+        padding: clamp(20px, 3.5vw, 40px) var(--page-pad) clamp(40px, 6vw, 72px);
+      }
+      .boot-intro {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr);
+        align-items: end;
+        gap: clamp(24px, 4vw, 56px);
+      }
+      .boot-hero {
+        display: grid;
+        gap: 12px;
+        max-width: 38rem;
+      }
+      .boot-title {
+        font-family: var(--mono);
+        font-size: clamp(1.9rem, 3.6vw, 2.875rem);
+        line-height: 1.05;
+        letter-spacing: -0.04em;
+      }
+      .boot-lede {
+        max-width: 34em;
+        font-size: 1.0625rem;
+      }
+      .boot-follow {
+        font-weight: 600;
+      }
+      .boot-picker {
+        display: grid;
+        gap: 10px;
+      }
+      .boot-small {
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+      .boot-samples {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .boot-sample {
+        display: grid;
+        gap: 6px;
+        padding: 6px 6px 8px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--surface);
+      }
+      .boot-thumb {
+        align-self: start;
+        aspect-ratio: 4 / 3;
+      }
+      .boot-sample-name {
+        padding: 0 2px;
+        line-height: 1.25;
+      }
+      .boot-stage {
+        display: grid;
+        gap: 18px;
+        padding: clamp(16px, 2.6vw, 28px);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--surface);
+      }
+      .boot-stage-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        justify-content: space-between;
+        gap: 16px 32px;
+      }
+      .boot-stage-title {
+        display: grid;
+        gap: 4px;
+        max-width: 34rem;
+      }
+      .boot-stage-heading {
+        font-size: clamp(1.35rem, 2.4vw, 1.75rem);
+        font-weight: 700;
+        line-height: 1.15;
+        letter-spacing: -0.03em;
+      }
+      .boot-techniques {
+        min-width: 0;
+      }
+      .boot-legend {
+        margin-bottom: 8px;
+      }
+      .boot-technique-options {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .boot-technique {
+        display: grid;
+        align-content: center;
+        min-width: 9.5rem;
+        min-height: 52px;
+        padding: 7px 14px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+      }
+      .boot-technique-step {
+        font-family: var(--mono);
+        font-size: 0.75rem;
+        line-height: 1.3;
+      }
+      .boot-technique-name {
+        font-weight: 650;
+        line-height: 1.2;
+      }
+      .boot-technique-summary {
+        font-size: 0.8125rem;
+        line-height: 1.3;
+      }
+      .boot-summary {
+        display: inline-block;
+        width: 12em;
+      }
+      .boot-views {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: auto 1fr;
+        column-gap: clamp(12px, 2vw, 20px);
+        row-gap: 10px;
+      }
+      .boot-view {
+        display: grid;
+        grid-row: span 2;
+        grid-template-rows: subgrid;
+        min-width: 0;
+      }
+      .boot-view-caption {
+        display: grid;
+        gap: 2px;
+      }
+      .boot-view-name {
+        font-size: 1.25rem;
+        font-weight: 680;
+        letter-spacing: -0.02em;
+      }
+      .boot-view-description {
+        font-size: 0.9375rem;
+      }
+      .boot-media {
+        box-sizing: content-box;
+        min-width: 0;
+        aspect-ratio: 12 / 7;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--well);
+      }
+      @media (max-width: 1023px) {
+        .boot-intro {
+          grid-template-columns: minmax(0, 1fr);
+          align-items: start;
+        }
+      }
+      @media (max-width: 699px) {
+        .boot-header {
+          min-height: 60px;
+          padding-block: 8px;
+        }
+        .boot-samples {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .boot-views {
+          grid-template-columns: minmax(0, 1fr);
+          grid-template-rows: none;
+          row-gap: 20px;
+        }
+        .boot-view {
+          grid-row: auto;
+          grid-template-rows: auto auto;
+          row-gap: 10px;
+        }
+        .boot-technique-options {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .boot-technique {
+          min-width: 0;
+        }
+        .boot-techniques {
+          width: 100%;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-bone {
+          animation: none;
+        }
+      }
+    </style>
   </head>
   <body>
     <div id="root">
-      <p role="status" aria-live="polite">Loading the comparison…</p>
+      <p class="boot-status" role="status" aria-live="polite">Loading the comparison…</p>
+      <div class="boot" aria-hidden="true">
+        <div class="boot-header">
+          <span class="boot-brand">
+            <span class="boot-mark">▦</span>
+            <span>Image to Binary</span>
+          </span>
+          <span class="boot-button boot-bone">Open the studio</span>
+        </div>
+        <div class="boot-main">
+          <div class="boot-intro">
+            <div class="boot-hero">
+              <div class="boot-title">
+                <span class="boot-bone">Character art that holds still</span>
+              </div>
+              <div class="boot-lede">
+                <span class="boot-bone"
+                  >Image to Binary turns animated GIFs into art made of characters. It used to
+                  convert every frame on its own, so cells near the threshold flipped back and forth
+                  and animations shimmered into noise.</span
+                >
+              </div>
+              <div class="boot-follow">
+                <span class="boot-bone"
+                  >Pick a clip, then step through the changes one at a time, each playing in sync
+                  with the old engine.</span
+                >
+              </div>
+            </div>
+            <div class="boot-picker">
+              <div class="boot-small"><span class="boot-bone">Pick a clip</span></div>
+              <div class="boot-samples">
+                <div class="boot-sample">
+                  <div class="boot-thumb boot-bone"></div>
+                  <div class="boot-sample-name boot-small">
+                    <span class="boot-bone">Candle flame</span>
+                  </div>
+                </div>
+                <div class="boot-sample">
+                  <div class="boot-thumb boot-bone"></div>
+                  <div class="boot-sample-name boot-small">
+                    <span class="boot-bone">Spinning Earth</span>
+                  </div>
+                </div>
+                <div class="boot-sample">
+                  <div class="boot-thumb boot-bone"></div>
+                  <div class="boot-sample-name boot-small">
+                    <span class="boot-bone">Kitten knight</span>
+                  </div>
+                </div>
+                <div class="boot-sample">
+                  <div class="boot-thumb boot-bone"></div>
+                  <div class="boot-sample-name boot-small">
+                    <span class="boot-bone">Race horse</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="boot-stage">
+            <div class="boot-stage-head">
+              <div class="boot-stage-title">
+                <div class="boot-stage-heading"><span class="boot-bone">Candle flame</span></div>
+                <div>
+                  <span class="boot-bone"
+                    >A busy flame on a still background, the classic case for shimmer.</span
+                  >
+                </div>
+              </div>
+              <div class="boot-techniques">
+                <div class="boot-legend boot-small">
+                  <span class="boot-bone">Compare with</span>
+                </div>
+                <div class="boot-technique-options">
+                  <div class="boot-technique">
+                    <div class="boot-technique-step"><span class="boot-bone">Step 1</span></div>
+                    <div class="boot-technique-name">
+                      <span class="boot-bone">New encoding</span>
+                    </div>
+                    <div class="boot-technique-summary">
+                      <span class="boot-bone boot-summary">&nbsp;</span>
+                    </div>
+                  </div>
+                  <div class="boot-technique">
+                    <div class="boot-technique-step"><span class="boot-bone">Step 2</span></div>
+                    <div class="boot-technique-name"><span class="boot-bone">Steady</span></div>
+                    <div class="boot-technique-summary">
+                      <span class="boot-bone boot-summary">&nbsp;</span>
+                    </div>
+                  </div>
+                  <div class="boot-technique">
+                    <div class="boot-technique-step"><span class="boot-bone">Step 3</span></div>
+                    <div class="boot-technique-name">
+                      <span class="boot-bone">Steady + smoothing</span>
+                    </div>
+                    <div class="boot-technique-summary">
+                      <span class="boot-bone boot-summary">&nbsp;</span>
+                    </div>
+                  </div>
+                  <div class="boot-technique">
+                    <div class="boot-technique-step">
+                      <span class="boot-bone">Other style</span>
+                    </div>
+                    <div class="boot-technique-name"><span class="boot-bone">Contour</span></div>
+                    <div class="boot-technique-summary">
+                      <span class="boot-bone boot-summary">&nbsp;</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="boot-views">
+              <div class="boot-view">
+                <div class="boot-view-caption">
+                  <div class="boot-view-name"><span class="boot-bone">Before</span></div>
+                  <div class="boot-view-description">
+                    <span class="boot-bone"
+                      >The previous engine: every frame converted on its own and stored whole, each
+                      with its own palette.</span
+                    >
+                  </div>
+                </div>
+                <div class="boot-media"></div>
+              </div>
+              <div class="boot-view">
+                <div class="boot-view-caption">
+                  <div class="boot-view-name"><span class="boot-bone">Steady</span></div>
+                  <div class="boot-view-description">
+                    <span class="boot-bone"
+                      >New encoding plus the steadiness hold: a cell keeps its character until the
+                      picture under it really changes.</span
+                    >
+                  </div>
+                </div>
+                <div class="boot-media"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
     <script type="module" src="/src/compare/main.tsx"></script>
   </body>

@@ -283,7 +283,8 @@ a:hover {
   color: var(--text);
 }
 
-.cmp-stage {
+.cmp-stage,
+.cmp-stage-placeholder {
   display: grid;
   gap: 18px;
   padding: clamp(16px, 2.6vw, 28px);
@@ -307,8 +308,10 @@ a:hover {
   gap: 4px;
   max-width: 34rem;
 }
-.cmp-stage-title h2 {
+.cmp-stage-title h2,
+.cmp-stage-heading {
   font-size: clamp(1.35rem, 2.4vw, 1.75rem);
+  font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.03em;
 }
@@ -756,6 +759,58 @@ a:hover {
   background: var(--surface);
   color: var(--muted);
 }
+.cmp-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Loading placeholders reuse the real layout classes; these rules only quiet their look, matching
+   the static skeleton in compare.html. */
+.cmp-placeholder {
+  cursor: progress;
+  user-select: none;
+}
+.cmp-placeholder .cmp-sample,
+.cmp-placeholder .cmp-technique {
+  cursor: inherit;
+}
+.cmp-placeholder .cmp-sample:hover {
+  border-color: var(--border);
+}
+.cmp-placeholder .cmp-technique,
+.cmp-placeholder .cmp-technique:hover {
+  border-color: var(--border);
+  background: none;
+}
+.cmp-bone {
+  border-radius: 4px;
+  background: var(--panel-raised);
+  color: transparent;
+  forced-color-adjust: none;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  animation: cmp-bone-pulse 1.6s ease-in-out infinite;
+}
+.cmp-bone-summary {
+  display: inline-block;
+  width: 12em;
+}
+.cmp-media-placeholder {
+  box-sizing: content-box;
+  aspect-ratio: 12 / 7;
+}
+@keyframes cmp-bone-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
 
 .cmp-section-heading {
   margin-bottom: 20px;
@@ -893,6 +948,9 @@ span.cmp-credit-title {
   .cmp-switch-track,
   .cmp-switch-track::after {
     transition: none;
+  }
+  .cmp-bone {
+    animation: none;
   }
 }
 

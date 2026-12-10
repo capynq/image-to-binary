@@ -84,3 +84,16 @@ export const CREDIT_LINKS: Readonly<Record<string, string>> = {
   horse: 'https://commons.wikimedia.org/wiki/File:Muybridge_race_horse_animated.gif',
   kitten: 'https://tenor.com/view/knight-kitten-kitten-with-sword-gif-5345953629544928415',
 }
+
+/**
+ * Sample order of the published manifest. While the manifest loads, the placeholders size their
+ * text from these samples so the layout keeps the loaded page's positions; compare.html repeats it.
+ */
+export const PLACEHOLDER_SAMPLE_IDS = [
+  'candle-flame',
+  'earth-spin',
+  'kitten-knight',
+  'race-horse',
+] as const
+/** Holds a line in a placeholder bar that has no text to size it. */
+export const PLACEHOLDER_FILL = '\u00a0'
