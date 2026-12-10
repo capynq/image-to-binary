@@ -1,11 +1,12 @@
 import {
   BASELINE_VARIANT,
   DEFAULT_TECHNIQUE,
-  PLACEHOLDER_FILL,
   PLACEHOLDER_SAMPLE_IDS,
+  TECHNIQUE_TRAITS,
   TECHNIQUE_VARIANTS,
 } from './compare.constants'
 import { copy, sampleText, variantText } from './copy'
+import { placeholderSummary } from './placeholderSummary'
 
 const SAMPLE = sampleText(PLACEHOLDER_SAMPLE_IDS[0])
 const VIEWS = [BASELINE_VARIANT, DEFAULT_TECHNIQUE].map((id) => ({ id, text: variantText(id, id) }))
@@ -14,6 +15,8 @@ const VIEWS = [BASELINE_VARIANT, DEFAULT_TECHNIQUE].map((id) => ({ id, text: var
  * The stage card's shape while the manifest loads: title, technique choices and the two framed
  * views of the first clip. Decorative; it reuses the stage's layout classes so nothing moves when
  * the real stage replaces it, and its root class differs so tooling never mistakes it for the stage.
+ * A summary bar holds typical summary text: one fixed-width line on wide screens, wrapping like the
+ * loaded line where the chips are narrow.
  */
 export default function StagePlaceholder() {
   return (
@@ -34,6 +37,7 @@ export default function StagePlaceholder() {
           <div className="cmp-technique-options">
             {TECHNIQUE_VARIANTS.map((id) => {
               const text = variantText(id, id)
+              const { likeForLike } = TECHNIQUE_TRAITS[id]
               return (
                 <div key={id} className="cmp-technique">
                   <span className="cmp-technique-step">
@@ -43,7 +47,15 @@ export default function StagePlaceholder() {
                     <span className="cmp-bone">{text.name}</span>
                   </span>
                   <span className="cmp-technique-summary">
-                    <span className="cmp-bone cmp-bone-summary">{PLACEHOLDER_FILL}</span>
+                    <span
+                      className={
+                        likeForLike
+                          ? 'cmp-bone cmp-bone-summary'
+                          : 'cmp-bone cmp-bone-summary cmp-bone-summary-own'
+                      }
+                    >
+                      {placeholderSummary(likeForLike)}
+                    </span>
                   </span>
                 </div>
               )

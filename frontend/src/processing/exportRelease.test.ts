@@ -4,7 +4,7 @@ import { createAdapterWithAccumulator } from './browserAdapter'
 import type { BrowserAdapterOptions } from './browserAdapter'
 import { createExportAccumulator, ExportLimitError } from './exportAccumulator'
 import type { ExportAccumulator, ExportAccumulatorOptions } from './exportAccumulator'
-import { createLinkedPair, FakeEngine, fakePngBytes, rgba, settle, until } from './testKit'
+import { createLinkedPair, FakeEngine, fakeDemoFetch, fakePngBytes, settle, until } from './testKit'
 import type { LinkedPair } from './testKit'
 import type { JobContext, ProcessingAdapter, ProcessingSession } from './types'
 import { DEFAULT_SETTINGS } from './types'
@@ -53,7 +53,7 @@ function adapterOver(
 ): ProcessingAdapter {
   const options: BrowserAdapterOptions = {
     createClient: () => pair.client,
-    createDemoImage: () => rgba(),
+    fetchDemoImage: fakeDemoFetch(),
   }
   return createAdapterWithAccumulator(options, makeAccumulator)
 }

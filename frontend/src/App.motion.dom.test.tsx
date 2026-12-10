@@ -10,6 +10,7 @@ import type { AnimatedTestAdapter } from './processing/animatedTestAdapter'
 import type { MenuAction, MenuState, NativeMenu } from './processing/nativeMenu'
 import { createStudioController } from './state/controller'
 import type { StudioController } from './state/controller'
+import { COMPARE_PAGE_URL } from './studioLinks.constants'
 import { AUTO_RENDER_DELAY_MS } from './useAutoRender'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -117,6 +118,23 @@ describe('App motion controls', () => {
     expect(fake.artworkSettings.at(-1)).toMatchObject({ steadiness: 12, smoothing: 0 })
   })
 
+  it('links the comparison page in a new tab under the motion controls on the web', async () => {
+    await mount(4)
+    const link = inspector().querySelector<HTMLAnchorElement>('.motion-fields a')
+    expect(link?.getAttribute('href')).toBe(COMPARE_PAGE_URL)
+    expect(link?.target).toBe('_blank')
+    expect(link?.rel).toContain('noopener')
+    expect(link?.textContent).toContain(studioCopy.motion.compareLink)
+    expect(link?.textContent).toContain(studioCopy.newTab)
+  })
+
+  it('offers no comparison link inside the desktop shell', async () => {
+    vi.stubGlobal('isTauri', true)
+    await mount(4)
+    expect(inspector().querySelector('.motion-fields')).not.toBeNull()
+    expect(inspector().querySelector('.motion-fields a')).toBeNull()
+  })
+
   it('hides the motion group for a still', async () => {
     await mount(1)
     expect(inspector().querySelector('.motion-fields')).toBeNull()
@@ -157,8 +175,7 @@ describe('App motion controls', () => {
     act(() => modeRadio('contour').click())
     expect(controller.getSnapshot().settings.mode).toBe('contour')
     expect(inspector().textContent).toContain(studioCopy.renderMode.contour.hint)
-    expect(inspector().textContent).toContain(studioCopy.threshold.ignored)
-    expect(slider('threshold')?.disabled).toBe(true)
+    expect(slider('threshold')).toBeNull()
     await settle(AUTO_RENDER_DELAY_MS + 50)
     expect(fake.artworkSettings.at(-1)).toMatchObject({ mode: 'contour', steadiness: 12 })
   })

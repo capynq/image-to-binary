@@ -31,6 +31,11 @@ export const PARAMS: PreviewParameters = {
   smoothing: 0,
 }
 
+/** A fetch stand-in that serves a few bytes as the demo picture. */
+export function fakeDemoFetch(): () => Promise<Response> {
+  return () => Promise.resolve(new Response(new Uint8Array([137, 80, 78, 71])))
+}
+
 export function rgba(name = 'test'): RgbaImport {
   return { name, width: 2, height: 1, pixels: new ArrayBuffer(8) }
 }

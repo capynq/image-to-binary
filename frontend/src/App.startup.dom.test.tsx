@@ -58,6 +58,16 @@ function viewRadio(label: string): HTMLInputElement {
   return input
 }
 
+function openFile(name: string): void {
+  const input = container.querySelector<HTMLInputElement>('input[type="file"]')
+  if (input === null) throw new Error('no file input')
+  Object.defineProperty(input, 'files', {
+    configurable: true,
+    value: [new File([new Uint8Array([71])], name)],
+  })
+  act(() => input.dispatchEvent(new Event('change', { bubbles: true })))
+}
+
 function buttonNamed(name: string): HTMLButtonElement | undefined {
   return [...container.querySelectorAll<HTMLButtonElement>('button')].find(
     (button) => button.textContent?.trim() === name,
@@ -178,18 +188,19 @@ describe('startup source', () => {
         }),
     )
     mount()
-    act(() => buttonNamed('Load demo')?.click())
+    openFile('mine.gif')
     await settle()
     release(new Response(new Uint8Array([71])))
     await settle()
-    expect(imports).toEqual([{ kind: 'demo' }])
+    expect(imports).toHaveLength(1)
+    expect((imports[0] as File).name).toBe('mine.gif')
     expect(controller.getSnapshot().settings).toEqual(DEFAULT_SETTINGS)
   })
 
   it('returns to the default settings and split when the user opens another source', async () => {
     mount()
     await settle()
-    act(() => buttonNamed('Load demo')?.click())
+    openFile('other.gif')
     await settle()
     expect(controller.getSnapshot().settings).toEqual(DEFAULT_SETTINGS)
     act(() => viewRadio('Split').click())
@@ -204,7 +215,7 @@ describe('startup source', () => {
     await settle()
     const changed = { ...controller.getSnapshot().settings, cellSize: 9 }
     act(() => controller.updateSettings(changed))
-    act(() => buttonNamed('Load demo')?.click())
+    openFile('other.gif')
     await settle()
     expect(controller.getSnapshot().settings).toEqual(changed)
   })

@@ -334,7 +334,7 @@ describe('automatic render after import', () => {
     expect(controller.getSnapshot().preview).not.toBeNull()
     expect(controller.getSnapshot().previewRevision).toBe(controller.getSnapshot().settingsRevision)
     expect(controller.getSnapshot().artworkUpdating).toBe(false)
-    expect(radio('original').checked).toBe(true)
+    expect(radio('split').checked).toBe(true)
     expect(container.querySelector('.busy-row')).toBeNull()
   })
 })

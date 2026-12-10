@@ -6,7 +6,7 @@ import {
 } from './browserAdapter'
 import type { BrowserAdapterOptions } from './browserAdapter'
 import type { OutputKindName, PreviewParameters } from './protocol'
-import { until } from './testKit'
+import { fakeDemoFetch, until } from './testKit'
 import type { JobContext, ProcessingAdapter, ProcessingSession, ImportedResult } from './types'
 import { DEFAULT_SETTINGS } from './types'
 import type {
@@ -121,6 +121,7 @@ function harness(client: AnimationClient, overrides: Partial<BrowserAdapterOptio
   const adapter = createBrowserProcessingAdapter({
     createClient: () => client,
     renderPreview: () => Promise.resolve(new Blob(['png'])),
+    fetchDemoImage: fakeDemoFetch(),
     urlApi: {
       createObjectURL: () => {
         const url = `blob:frame-${created.length + 1}`

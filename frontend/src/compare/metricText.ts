@@ -40,9 +40,9 @@ export function ownSummary(variant: CompareVariant): string {
 }
 
 /**
- * One line for a technique option: against the baseline when like-for-like, e.g.
- * "5.6× calmer · 58% smaller", else the variant's own numbers. Null when a like-for-like
- * technique has no usable baseline.
+ * One line for a technique option: against the baseline when like-for-like, naming it, e.g.
+ * "vs Before: 5.6× calmer · 58% smaller", else the variant's own numbers. Null when a
+ * like-for-like technique has no usable baseline.
  */
 export function techniqueSummary(
   before: CompareVariant | undefined,
@@ -56,7 +56,11 @@ export function techniqueSummary(
   const change = compareChange(before.meanChange, after.meanChange)
   if (change !== null) parts.push(changeHeadline(change))
   if (size !== null) parts.push(sizeHeadline(size))
-  return parts.length === 0 ? null : parts.join(copy.metrics.summarySeparator)
+  if (parts.length === 0) return null
+  return fillTemplate(copy.metrics.summaryBaseline, {
+    name: variantText(before.id, before.label).name,
+    summary: parts.join(copy.metrics.summarySeparator),
+  })
 }
 
 export interface NamedVariant {

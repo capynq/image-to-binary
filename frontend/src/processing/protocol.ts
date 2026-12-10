@@ -35,7 +35,10 @@ export type PreviewSampling = 'classic' | 'average'
 
 export type ColourRole = 'foreground' | 'background'
 
-/** `monochrome` paints cells in the foreground and background; `source` keeps the image colours. */
+/**
+ * `monochrome` draws glyphs in the foreground colour; `source` draws each glyph in its cell's image
+ * colour, matted over the background. Both modes paint the background behind and between glyphs.
+ */
 export type ColorModeName = 'monochrome' | 'source'
 
 export const COLOR_MODE_NAMES: readonly ColorModeName[] = ['monochrome', 'source']
@@ -184,9 +187,12 @@ export interface PreviewParameters {
   readonly mode: RenderModeName
   /** Printable ASCII ramp; read only when `mode` is `ascii`. */
   readonly ramp: string
-  /** `#RRGGBB` cell colour used by monochrome output. */
+  /** `#RRGGBB` glyph colour; only monochrome output reads it. */
   readonly foreground: string
-  /** `#RRGGBB` backdrop colour used by monochrome output. */
+  /**
+   * `#RRGGBB` backdrop colour in both colour modes: it fills the gaps between glyphs, and source
+   * output also mattes transparent image colours over it.
+   */
   readonly background: string
   readonly colorMode: ColorModeName
   /** Integer in [MIN_CONTRAST, MAX_CONTRAST]. */

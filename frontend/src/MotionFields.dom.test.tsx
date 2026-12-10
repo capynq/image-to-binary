@@ -142,3 +142,18 @@ describe('motion fields', () => {
     }
   })
 })
+
+describe('motion fields: comparison link', () => {
+  it('adds no link unless a comparison page is given', () => {
+    show()
+    expect(container.querySelector('a')).toBeNull()
+  })
+
+  it('links the comparison page in a new tab, inside the motion group', () => {
+    show({ compareHref: '/compare.html' })
+    const link = container.querySelector<HTMLAnchorElement>('fieldset.motion-fields a')
+    expect(link?.getAttribute('href')).toBe('/compare.html')
+    expect(link?.target).toBe('_blank')
+    expect(link?.textContent).toBe(`${studioCopy.motion.compareLink}↗ ${studioCopy.newTab}`)
+  })
+})

@@ -182,15 +182,57 @@ a:focus:not(:focus-visible),
   background: var(--surface);
   background: color-mix(in srgb, var(--surface) 86%, transparent);
 }
+.header-identity {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
 .brand {
   display: inline-flex;
   align-items: center;
   gap: 10px;
   min-height: 44px;
+  margin: 0;
   color: var(--text);
-  text-decoration: none;
   font-weight: 660;
   letter-spacing: -0.02em;
+}
+.header-link,
+.inline-link {
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: var(--control);
+  text-underline-offset: 0.22em;
+}
+.header-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.header-link:hover,
+.inline-link:hover {
+  color: var(--text);
+  text-decoration-color: currentColor;
+}
+.new-tab-cue {
+  margin-left: 0.2em;
+  font-size: 0.85em;
+}
+.pointer-fine-only {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pointer-fine-only {
+    display: inline;
+  }
+  .pointer-coarse-only {
+    display: none;
+  }
 }
 .brand-mark {
   display: grid;
@@ -302,13 +344,6 @@ button:disabled {
   justify-content: space-between;
   gap: 24px;
   flex-wrap: wrap;
-}
-.eyebrow {
-  margin: 0 0 6px;
-  color: var(--accent-strong);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
 }
 h1,
 h2,
@@ -660,7 +695,7 @@ h2 {
   gap: 14px;
   min-width: 0;
 }
-.canvas-toolbar > div {
+.canvas-toolbar > h1 {
   min-width: 0;
 }
 .canvas-caption {
@@ -934,6 +969,10 @@ a.button {
     align-items: flex-start;
     flex-wrap: wrap;
   }
+  .header-identity {
+    flex: 1 1 auto;
+    justify-content: space-between;
+  }
   .header-actions {
     width: 100%;
   }
@@ -1203,6 +1242,9 @@ a.button {
   margin: 24px 0 20px;
   padding: 0;
   border: 0;
+}
+.motion-compare {
+  margin-top: 14px;
 }
 .motion-legend {
   display: block;

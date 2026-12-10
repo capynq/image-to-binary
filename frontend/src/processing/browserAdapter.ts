@@ -1,5 +1,6 @@
-import { createDemoImage } from './demoImage'
 import { defaultUrlApi, isDemoFixture, UnsupportedInputError } from './demoAdapter'
+import { loadEncodedDemo } from './demoSource'
+import type { FetchDemoImage } from './demoSource'
 import { createExportAccumulator } from './exportAccumulator'
 import type { ExportAccumulator, ExportAccumulatorOptions } from './exportAccumulator'
 import { startHeifDecode } from './heifDecodeJob'
@@ -26,7 +27,7 @@ import type {
 } from './types'
 import { freezeAnimation, previewParametersOf, validateSettings } from './types'
 import { ProcessingWorkerError } from './workerClient'
-import type { PreviewPixels, ProcessingClient, RgbaImport, SourceHandle } from './workerClient'
+import type { PreviewPixels, ProcessingClient, SourceHandle } from './workerClient'
 
 /** Total encoded PNG bytes one animation preview may retain across all of its frames. */
 export const ANIMATION_PREVIEW_BUDGET_BYTES = 512 * 1024 * 1024
@@ -37,7 +38,8 @@ export interface BrowserAdapterOptions {
   readonly createClient: () => ProcessingClient
   readonly renderPreview?: PreviewRenderer
   readonly urlApi?: UrlApi
-  readonly createDemoImage?: () => RgbaImport
+  /** Fetches the bundled demo picture; defaults to the page's `fetch`. */
+  readonly fetchDemoImage?: FetchDemoImage
   /**
    * Creates one dedicated decoder worker per HEIC/AVIF fallback, which runs only after the
    * processing worker reports `codec_unavailable`. Omitted, that error propagates unchanged.
@@ -88,7 +90,7 @@ export function createAdapterWithAccumulator(
 ): ProcessingAdapter {
   const urlApi = options.urlApi ?? defaultUrlApi()
   const renderPreview = options.renderPreview ?? renderPreviewPng
-  const makeDemoImage = options.createDemoImage ?? createDemoImage
+  const fetchDemoImage = options.fetchDemoImage ?? ((url: string) => fetch(url))
   const sessions = new WeakMap<ProcessingSession, SessionState>()
 
   const assertSession = (session: ProcessingSession): SessionState => {
@@ -287,7 +289,10 @@ export function createAdapterWithAccumulator(
       const state = assertSession(session)
       assertActive(state)
       if (isDemoFixture(input)) {
-        const handle = await clientOf(state).importRgba(makeDemoImage, context.operationId)
+        const handle = await clientOf(state).importEncoded(
+          () => loadEncodedDemo(fetchDemoImage),
+          context.operationId,
+        )
         return retain(state, handle, {
           name: handle.name,
           width: handle.width,

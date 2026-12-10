@@ -800,7 +800,11 @@ a:hover {
 }
 .cmp-bone-summary {
   display: inline-block;
-  width: 12em;
+  width: 16.9em;
+  white-space: nowrap;
+}
+.cmp-bone-summary-own {
+  width: 10.9em;
 }
 .cmp-media-placeholder {
   box-sizing: content-box;
@@ -907,8 +911,43 @@ span.cmp-credit-title {
     min-height: 60px;
     padding-block: 8px;
   }
+  .cmp-intro {
+    gap: 16px;
+  }
+  .cmp-hero {
+    gap: 8px;
+  }
+  .cmp-title {
+    font-size: 1.5rem;
+  }
+  .cmp-main {
+    gap: 24px;
+  }
+  .cmp-lede {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .cmp-picker {
+    gap: 8px;
+  }
   .cmp-samples {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .cmp-sample {
+    align-content: start;
+    gap: 4px;
+    padding: 4px 4px 6px;
+    border-radius: 6px;
+  }
+  .cmp-sample-name {
+    padding: 0 1px;
+    font-size: 0.75rem;
+    line-height: 1.2;
   }
   .cmp-views {
     grid-template-columns: minmax(0, 1fr);
@@ -920,15 +959,55 @@ span.cmp-credit-title {
     grid-template-rows: auto auto;
     row-gap: 10px;
   }
+  .cmp-stage,
+  .cmp-stage-placeholder {
+    gap: 14px;
+  }
+  .cmp-stage-head {
+    gap: 12px;
+  }
+  .cmp-stage-note {
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+  .cmp-techniques-legend {
+    margin-bottom: 6px;
+  }
   .cmp-technique-options {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .cmp-technique {
+    align-content: start;
     min-width: 0;
+    min-height: 0;
+    padding: 6px 8px 7px;
+  }
+  .cmp-technique-step {
+    line-height: 1.25;
+  }
+  .cmp-technique-name {
+    font-size: 0.8125rem;
+    line-height: 1.25;
+  }
+  .cmp-technique-summary {
+    font-size: 0.75rem;
+    line-height: 1.25;
+  }
+  .cmp-bone-summary {
+    display: inline;
+    white-space: normal;
   }
   .cmp-techniques {
     width: 100%;
+  }
+  .cmp-view-name {
+    font-size: 1.125rem;
+    line-height: 1.25;
+  }
+  .cmp-view-description {
+    font-size: 0.8125rem;
+    line-height: 1.4;
   }
   .cmp-deck {
     grid-template-columns: minmax(0, 1fr) 7rem;

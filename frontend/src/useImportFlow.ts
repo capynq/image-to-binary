@@ -4,6 +4,7 @@ import { importNativeFile, toInput } from './processing/nativeFiles'
 import type { NativeFiles } from './processing/nativeFiles'
 import type { ViewMode } from './comparisonGeometry'
 import type { StudioController } from './state/controller'
+import { DEMO_PRESET } from './demoPreset.constants'
 import { DEFAULT_SETTINGS, sameSettings } from './processing/types'
 import type { StudioMetadata, StudioSettings, StudioSnapshot } from './processing/types'
 
@@ -25,6 +26,19 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`
 }
 
+/**
+ * A look an import applies once it succeeds. `onFailure` says what a failed import does to the
+ * studio: `clear` resets it, which suits a source nobody asked for by hand, such as the startup
+ * picture; `keep` leaves the image that was open, with the failure shown as an error. Only a
+ * `clear` import counts as `presetPending`, the state the startup placeholder waits on: a source the
+ * user asked for by hand never shows it.
+ */
+export interface PresetImport {
+  readonly settings: StudioSettings
+  readonly view: ViewMode
+  readonly onFailure: 'clear' | 'keep'
+}
+
 export interface ImportFlow {
   readonly inputRef: RefObject<HTMLInputElement | null>
   readonly view: ViewMode
@@ -33,8 +47,9 @@ export interface ImportFlow {
   /** The source `openPreset` opened, while its settings are still the preset in effect. */
   readonly presetSource: StudioMetadata | null
   /**
-   * True from `openPreset` until that import fails or the user steers elsewhere: another import, a
-   * cancel, a reset, a view change or a manual render. A successful preset import leaves it set.
+   * True from `openPreset` until that import fails or the user steers elsewhere: another import
+   * (Load demo included), a cancel, a reset, a view change or a manual render. A successful preset
+   * import leaves it set.
    */
   readonly presetPending: boolean
   /** Resolves once the picker has settled: at once in the browser, after the dialog in the shell. */
@@ -106,22 +121,18 @@ export function useImportFlow(
   }, [controller])
 
   const runImport = useCallback(
-    async (
-      start: () => Promise<void>,
-      shown: ViewMode = 'original',
-      settings: StudioSettings | null = null,
-    ): Promise<void> => {
+    async (start: () => Promise<void>, applied: PresetImport | null = null): Promise<void> => {
       const token = ++intent.current
       const before = controller.getSnapshot().metadata
       setLocalError(null)
-      setPresetPending(settings !== null)
+      setPresetPending(applied?.onFailure === 'clear')
       const settle = (): void => {
         if (intent.current === token) setPresetPending(false)
       }
       try {
         await start()
       } catch {
-        if (settings !== null && intent.current === token) controller.reset()
+        if (applied?.onFailure === 'clear' && intent.current === token) controller.reset()
         settle()
         return
       }
@@ -132,11 +143,12 @@ export function useImportFlow(
         return
       }
       releasePreset()
-      if (settings !== null) {
-        controller.updateSettings(settings)
-        preset.current = settings
+      if (applied !== null) {
+        controller.updateSettings(applied.settings)
+        preset.current = applied.settings
         setPresetSource(after.metadata)
       }
+      const shown = applied?.view ?? 'original'
       wanted.current = shown
       setView(shown)
       try {
@@ -224,12 +236,16 @@ export function useImportFlow(
   )
 
   const loadDemo = useCallback((): void => {
-    void runImport(() => controller.loadDemo())
+    void runImport(() => controller.loadDemo(), {
+      settings: DEMO_PRESET.settings,
+      view: DEMO_PRESET.view,
+      onFailure: 'keep',
+    })
   }, [controller, runImport])
 
   const openPreset = useCallback(
     (file: File, settings: StudioSettings, shown: ViewMode): Promise<void> =>
-      runImport(() => controller.import(file), shown, settings),
+      runImport(() => controller.import(file), { settings, view: shown, onFailure: 'clear' }),
     [controller, runImport],
   )
 

@@ -7,7 +7,8 @@ import App from './App'
 import { exportFilename } from './export/downloadName'
 import { countingUrlApi } from './export/exportTestSupport'
 import { createDemoProcessingAdapter } from './processing/demoAdapter'
-import { DEFAULT_BACKGROUND, DEFAULT_RAMP } from './processing/protocol'
+import { studioCopy } from './locales/studioCopy'
+import { DEFAULT_BACKGROUND, DEFAULT_FOREGROUND, DEFAULT_RAMP } from './processing/protocol'
 import { createStudioController } from './state/controller'
 import type { StudioController } from './state/controller'
 import type { ProcessingAdapter } from './processing/types'
@@ -95,11 +96,38 @@ describe('studio render modes', () => {
     expect(container.querySelector<HTMLInputElement>('input#threshold')?.disabled).toBe(false)
   })
 
-  it('switches to ASCII through the controller and disables the threshold it no longer uses', () => {
+  it('switches to ASCII through the controller and hides the threshold it no longer uses', () => {
     act(() => radio('ascii').click())
     expect(controller.getSnapshot().settings).toMatchObject({ mode: 'ascii', ramp: DEFAULT_RAMP })
     expect(rampInput().value).toBe(DEFAULT_RAMP)
-    expect(container.querySelector<HTMLInputElement>('input#threshold')?.disabled).toBe(true)
+    expect(container.querySelector('input#threshold')).toBeNull()
+  })
+
+  it('shows the threshold only in classic binary, keeping its value across modes', () => {
+    act(() => {
+      controller.updateSettings({ ...controller.getSnapshot().settings, threshold: 90 })
+    })
+    for (const mode of ['ascii', 'block', 'contour']) {
+      act(() => radio(mode).click())
+      expect(container.querySelector('input#threshold')).toBeNull()
+    }
+    act(() => radio('binary').click())
+    expect(container.querySelector<HTMLInputElement>('input#threshold')?.value).toBe('90')
+    expect(container.querySelector('input#threshold')?.hasAttribute('disabled')).toBe(false)
+    const notes = [...container.querySelectorAll('.inspector .field-note')].map(
+      (note) => note.textContent ?? '',
+    )
+    expect(notes.filter((note) => note.includes('threshold'))).toHaveLength(1)
+  })
+
+  it('says what font size does in block mode, where it draws no characters', () => {
+    const fontSize = container.querySelector<HTMLInputElement>('input#font-size')
+    expect(fontSize?.hasAttribute('aria-describedby')).toBe(false)
+    expect(container.textContent).not.toContain(studioCopy.fontSize.blockHint)
+    act(() => radio('block').click())
+    const note = document.getElementById(fontSize?.getAttribute('aria-describedby') ?? '')
+    expect(note?.textContent).toBe(studioCopy.fontSize.blockHint)
+    expect(fontSize?.disabled).toBe(false)
   })
 
   it('applies a valid custom ramp to the settings', () => {
@@ -242,6 +270,31 @@ describe('studio render colour gates and style requests', () => {
     expect(button('Render artwork').disabled).toBe(false)
     expect(button('Export PNG').disabled).toBe(false)
     expect(viewOption('Artwork').disabled).toBe(false)
+  })
+
+  it('hides the foreground in source colour and never lets its stored draft block the artwork', () => {
+    setRaw(field('foreground'), 'green')
+    expect(button('Render artwork').disabled).toBe(true)
+    act(() => radio('source').click())
+    expect(container.querySelector('input[name="foreground"]')).toBeNull()
+    expect(container.querySelector('input[name="foregroundPicker"]')).toBeNull()
+    expect(field('background').value).toBe(DEFAULT_BACKGROUND)
+    expect(button('Render artwork').disabled).toBe(false)
+    expect(button('Export PNG').disabled).toBe(false)
+    expect(viewOption('Artwork').disabled).toBe(false)
+    expect(container.textContent).not.toContain('Fix the colour')
+    act(() => radio('monochrome').click())
+    expect(field('foreground').value).toBe('green')
+    expect(field('foreground').getAttribute('aria-invalid')).toBe('true')
+    expect(button('Render artwork').disabled).toBe(true)
+    expect(controller.getSnapshot().settings.foreground).toBe(DEFAULT_FOREGROUND)
+  })
+
+  it('still blocks on an invalid background in source colour, which uses it', () => {
+    act(() => radio('source').click())
+    setRaw(field('background'), '#12')
+    expect(button('Render artwork').disabled).toBe(true)
+    expect(container.textContent).toContain('Fix the colour to enable PNG export.')
   })
 
   it('applies a picker colour immediately and keeps the hex field in step', () => {

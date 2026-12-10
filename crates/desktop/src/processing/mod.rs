@@ -341,8 +341,9 @@ impl Processing {
         self.commit_import(token, outcome, generation)
     }
 
-    /// Replaces the source with the built-in demo fixture. Generated on the worker, so no pixels
-    /// cross IPC, and the demo is the same pixels the browser's demo import produces.
+    /// Replaces the source with the built-in demo picture. The embedded PNG is decoded on the
+    /// worker through the same path as an opened file, so no pixels cross IPC and the result
+    /// matches the browser's decode of the same served file.
     ///
     /// # Errors
     ///

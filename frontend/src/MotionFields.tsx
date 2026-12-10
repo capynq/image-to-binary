@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { MAX_SMOOTHING, MAX_STEADINESS, MIN_SMOOTHING, MIN_STEADINESS } from './processing/bounds'
 import { studioCopy } from './locales/studioCopy'
+import { NewTabLink } from './NewTabLink'
 import { SMOOTHING_STEP, STEADINESS_STEP } from './MotionFields.constants'
 import { SliderField } from './ui'
 
@@ -9,14 +10,22 @@ export type MotionSetting = 'steadiness' | 'smoothing'
 export interface MotionFieldsProps {
   readonly steadiness: number
   readonly smoothing: number
+  /** Page that compares these settings on sample clips, linked under the sliders, or `null`. */
+  readonly compareHref?: string | null
   readonly onChange: (key: MotionSetting, value: number) => void
 }
 
 /**
  * The temporal filter of an animation: a native fieldset named by its legend, holding the
- * steadiness and smoothing sliders, each described by the visible hint beneath it.
+ * steadiness and smoothing sliders, each described by the visible hint beneath it, and a link to
+ * the comparison page when `compareHref` is given.
  */
-export function MotionFields({ steadiness, smoothing, onChange }: MotionFieldsProps) {
+export function MotionFields({
+  steadiness,
+  smoothing,
+  compareHref = null,
+  onChange,
+}: MotionFieldsProps) {
   const copy = studioCopy.motion
   const steadinessId = useId()
   const steadinessHintId = useId()
@@ -54,6 +63,13 @@ export function MotionFields({ steadiness, smoothing, onChange }: MotionFieldsPr
       <p className="field-note" id={smoothingHintId}>
         {copy.smoothing.hint}
       </p>
+      {compareHref !== null && (
+        <p className="field-note motion-compare">
+          <NewTabLink className="inline-link" href={compareHref}>
+            {copy.compareLink}
+          </NewTabLink>
+        </p>
+      )}
     </fieldset>
   )
 }

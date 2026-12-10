@@ -95,5 +95,13 @@ export const PLACEHOLDER_SAMPLE_IDS = [
   'kitten-knight',
   'race-horse',
 ] as const
-/** Holds a line in a placeholder bar that has no text to size it. */
-export const PLACEHOLDER_FILL = '\u00a0'
+/**
+ * Typical numbers for a technique summary while the manifest loads, so its placeholder bar wraps
+ * like the loaded line on narrow screens; compare.html repeats the resulting text.
+ */
+export const PLACEHOLDER_SUMMARY_VALUES = Object.freeze({
+  factor: '20',
+  percent: '90',
+  size: '113',
+  share: '0.5',
+})

@@ -152,6 +152,12 @@
     await waitFor(() => metadata().includes('Built-in demo'), 'demo import')
     out.demo = { metadata: metadata() }
     await awaitAutoArtwork()
+    out.demo.look = {
+      cellSize: Number(document.getElementById('cell-size').value),
+      fontSize: Number(document.getElementById('font-size').value),
+      colorMode: document.querySelector('input[type="radio"][value="source"]').checked ? 'source' : 'other',
+      view: document.querySelector('.view-toggle label.is-selected')?.textContent.trim() ?? '',
+    }
     showArtwork()
     const demoPreview = await newArtwork(null, 'demo artwork shown after import')
     out.demo.preview = { width: demoPreview.naturalWidth, height: demoPreview.naturalHeight }
@@ -264,6 +270,11 @@
     document.querySelector('input[type="radio"][value="binary"]').click()
     await waitFor(() => document.querySelector('input[name="ramp"]') === null, 'classic mode restored')
 
+    document.querySelector('input[type="radio"][value="monochrome"]').click()
+    await waitFor(
+      () => document.querySelector('input[type="radio"][value="monochrome"]').checked,
+      'monochrome colour mode for the colour fields',
+    )
     const styleBefore = await settledArtwork()
     const foregroundField = await waitFor(() => document.querySelector('input[name="foreground"]'), 'foreground colour field')
     const colourBadge = await badgeAfter(() => {

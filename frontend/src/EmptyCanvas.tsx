@@ -1,3 +1,4 @@
+import { studioCopy } from './locales/studioCopy'
 import { Button } from './ui'
 
 export interface EmptyCanvasProps {
@@ -34,7 +35,7 @@ export function EmptyCanvas({
       </span>
       <p>
         {!hasSource
-          ? 'Open an image or drop one anywhere in this window.'
+          ? studioCopy.canvas.emptyPrompt
           : isBusy
             ? `Preparing the ${viewName}…`
             : rendering && !isOriginal

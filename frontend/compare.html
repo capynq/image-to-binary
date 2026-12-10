@@ -244,7 +244,11 @@
       }
       .boot-summary {
         display: inline-block;
-        width: 12em;
+        width: 16.9em;
+        white-space: nowrap;
+      }
+      .boot-summary-own {
+        width: 10.9em;
       }
       .boot-views {
         display: grid;
@@ -290,8 +294,44 @@
           min-height: 60px;
           padding-block: 8px;
         }
+        .boot-intro {
+          gap: 16px;
+        }
+        .boot-hero {
+          gap: 8px;
+        }
+        .boot-title {
+          font-size: 1.5rem;
+        }
+        .boot-main {
+          gap: 24px;
+        }
+        .boot-lede {
+          display: -webkit-box;
+          overflow: hidden;
+          color: transparent;
+          font-size: 0.9375rem;
+          line-height: 1.45;
+          -webkit-box-orient: vertical;
+          -webkit-line-clamp: 2;
+          line-clamp: 2;
+        }
+        .boot-picker {
+          gap: 8px;
+        }
         .boot-samples {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 6px;
+        }
+        .boot-sample {
+          align-content: start;
+          gap: 4px;
+          padding: 4px 4px 6px;
+          border-radius: 6px;
+        }
+        .boot-sample-name {
+          padding: 0 1px;
+          font-size: 0.75rem;
+          line-height: 1.2;
         }
         .boot-views {
           grid-template-columns: minmax(0, 1fr);
@@ -303,15 +343,54 @@
           grid-template-rows: auto auto;
           row-gap: 10px;
         }
+        .boot-stage {
+          gap: 14px;
+        }
+        .boot-stage-head {
+          gap: 12px;
+        }
+        .boot-stage-note {
+          font-size: 0.875rem;
+          line-height: 1.4;
+        }
+        .boot-legend {
+          margin-bottom: 6px;
+        }
         .boot-technique-options {
           display: grid;
-          grid-template-columns: minmax(0, 1fr);
+          grid-template-columns: repeat(2, minmax(0, 1fr));
         }
         .boot-technique {
+          align-content: start;
           min-width: 0;
+          min-height: 0;
+          padding: 6px 8px 7px;
+        }
+        .boot-technique-step {
+          line-height: 1.25;
+        }
+        .boot-technique-name {
+          font-size: 0.8125rem;
+          line-height: 1.25;
+        }
+        .boot-technique-summary {
+          font-size: 0.75rem;
+          line-height: 1.25;
+        }
+        .boot-summary {
+          display: inline;
+          white-space: normal;
         }
         .boot-techniques {
           width: 100%;
+        }
+        .boot-view-name {
+          font-size: 1.125rem;
+          line-height: 1.25;
+        }
+        .boot-view-description {
+          font-size: 0.8125rem;
+          line-height: 1.4;
         }
       }
       @media (prefers-reduced-motion: reduce) {
@@ -347,8 +426,7 @@
               </div>
               <div class="boot-follow">
                 <span class="boot-bone"
-                  >Pick a clip, then step through the changes one at a time, each playing in sync
-                  with the old engine.</span
+                  >Pick a clip, then choose a step to see what it changes.</span
                 >
               </div>
             </div>
@@ -386,7 +464,7 @@
             <div class="boot-stage-head">
               <div class="boot-stage-title">
                 <div class="boot-stage-heading"><span class="boot-bone">Candle flame</span></div>
-                <div>
+                <div class="boot-stage-note">
                   <span class="boot-bone"
                     >A busy flame on a still background, the classic case for shimmer.</span
                   >
@@ -403,14 +481,18 @@
                       <span class="boot-bone">New encoding</span>
                     </div>
                     <div class="boot-technique-summary">
-                      <span class="boot-bone boot-summary">&nbsp;</span>
+                      <span class="boot-bone boot-summary"
+                        >vs Before: 20× calmer · 90% smaller</span
+                      >
                     </div>
                   </div>
                   <div class="boot-technique">
                     <div class="boot-technique-step"><span class="boot-bone">Step 2</span></div>
                     <div class="boot-technique-name"><span class="boot-bone">Steady</span></div>
                     <div class="boot-technique-summary">
-                      <span class="boot-bone boot-summary">&nbsp;</span>
+                      <span class="boot-bone boot-summary"
+                        >vs Before: 20× calmer · 90% smaller</span
+                      >
                     </div>
                   </div>
                   <div class="boot-technique">
@@ -419,7 +501,9 @@
                       <span class="boot-bone">Steady + smoothing</span>
                     </div>
                     <div class="boot-technique-summary">
-                      <span class="boot-bone boot-summary">&nbsp;</span>
+                      <span class="boot-bone boot-summary"
+                        >vs Before: 20× calmer · 90% smaller</span
+                      >
                     </div>
                   </div>
                   <div class="boot-technique">
@@ -428,7 +512,9 @@
                     </div>
                     <div class="boot-technique-name"><span class="boot-bone">Contour</span></div>
                     <div class="boot-technique-summary">
-                      <span class="boot-bone boot-summary">&nbsp;</span>
+                      <span class="boot-bone boot-summary boot-summary-own"
+                        >113 KB · 0.5% changing</span
+                      >
                     </div>
                   </div>
                 </div>

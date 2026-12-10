@@ -84,6 +84,23 @@ opens at startup. It is included as a demo only.
 The file is not covered by the repository's GPL-3.0-only licence, and this
 notice grants no licence for it.
 
+## Load demo picture
+
+`frontend/public/demo/great-wave.png` is the picture **Load demo** opens. The
+browser studio fetches it, and the desktop app embeds the same file in its
+binary (`crates/desktop/src/processing/demo.rs`), so the desktop bundle carries
+it as well. It is included as a demo.
+
+| Item | Detail |
+| --- | --- |
+| Title | *Under the Wave off Kanagawa* (Kanagawa oki nami ura), known as *The Great Wave off Kanagawa*, from the series *Thirty-six Views of Mount Fuji* |
+| Artist | Katsushika Hokusai |
+| Date | c. 1830-32 |
+| Source | https://commons.wikimedia.org/wiki/File:Tsunami_by_hokusai_19th_century.jpg |
+| Credit | Metropolitan Museum of Art, entry 45434 |
+| Licence | Public domain |
+| Changes | Cropped to a 1000 × 667 px region, scaled to 720 × 480 px, re-encoded as PNG with all ancillary chunks removed |
+
 ## Comparison page sample GIFs
 
 `frontend/public/compare/sources/` holds the sample animations of the

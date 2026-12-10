@@ -273,10 +273,20 @@ fn check_main(recorder: &mut Recorder, main: &Value, assets: &Assets, scratch: &
     recorder.check(
         "e2e_demo_import_and_preview_through_the_ui",
         demo_metadata.contains("Built-in demo")
-            && demo_metadata.contains("256 × 192 px")
+            && demo_metadata.contains("great-wave.png")
+            && demo_metadata.contains("720 × 480 px")
             && number(&demo_preview["width"]) > 0
             && number(&demo_preview["height"]) > 0,
         format!("metadata {demo_metadata:?}, preview {demo_preview}"),
+    );
+    let demo_look = &main["demo"]["look"];
+    recorder.check(
+        "e2e_demo_opens_in_its_own_look",
+        number(&demo_look["cellSize"]) == 5
+            && number(&demo_look["fontSize"]) == 8
+            && text(demo_look, "colorMode") == "source"
+            && text(demo_look, "view") == "Split",
+        format!("look {demo_look}"),
     );
 
     let large = &main["large"];

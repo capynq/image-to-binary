@@ -1,3 +1,4 @@
+import { DEMO_IMAGE_NAME } from './demoSource.constants'
 import { describe, expect, it } from 'vitest'
 import { countingUrlApi } from '../export/exportTestSupport'
 import { exportFilename } from '../export/downloadName'
@@ -118,7 +119,7 @@ async function importDemo(
 const STILL_REPLY = { frameCount: 1, frameDelays: [], loopCount: 0 } as const
 
 function demoReply() {
-  return { name: 'Demo fixture', width: 256, height: 192, ...STILL_REPLY, source: 'demo' }
+  return { name: DEMO_IMAGE_NAME, width: 720, height: 480, ...STILL_REPLY, source: 'demo' }
 }
 
 function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
@@ -137,9 +138,9 @@ describe('native import', () => {
     const result = await importDemo(adapter, adapter.createSession())
     expect(bridge.calls).toEqual([{ command: 'import_demo', args: { generation: 1 } }])
     expect(result.metadata).toEqual({
-      name: 'Demo fixture',
-      width: 256,
-      height: 192,
+      name: DEMO_IMAGE_NAME,
+      width: 720,
+      height: 480,
       source: 'demo',
     })
   })
@@ -506,7 +507,7 @@ describe('native export', () => {
       (fraction) => fractions.push(fraction),
     )
     expect(bridge.calls.find((call) => call.command === 'save_image_dialog')?.args).toEqual({
-      suggestedName: exportFilename('Demo fixture'),
+      suggestedName: exportFilename(DEMO_IMAGE_NAME),
       outputKind: 'png',
     })
     expect(bridge.calls.find((call) => call.command === 'export_file')?.args).toMatchObject({
@@ -603,7 +604,7 @@ describe('native export', () => {
       dispose: expect.any(Function),
     })
     expect(bridge.calls.find((call) => call.command === 'save_image_dialog')?.args).toEqual({
-      suggestedName: exportFilename('Demo fixture', 'text'),
+      suggestedName: exportFilename(DEMO_IMAGE_NAME, 'text'),
       outputKind: 'text',
     })
     expect(bridge.calls.find((call) => call.command === 'export_file')?.args).toMatchObject({
@@ -762,7 +763,7 @@ describe('native cancel of an in-flight import', () => {
       source: 'file',
     })
     await pending
-    expect(controller.getSnapshot().metadata?.name).toBe('Demo fixture')
+    expect(controller.getSnapshot().metadata?.name).toBe(DEMO_IMAGE_NAME)
     await controller.preview('artwork')
     expect(controller.getSnapshot().status).toBe('ready')
     expect(controller.getSnapshot().preview).not.toBeNull()

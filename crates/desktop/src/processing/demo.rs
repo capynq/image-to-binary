@@ -1,52 +1,22 @@
-//! Deterministic demo fixture, ported from `frontend/src/processing/demoImage.ts`. The browser
-//! and the shell must produce byte-identical RGBA8, so both are checked against one FNV-1a hash.
+//! The built-in demo picture. The browser fetches `frontend/public/demo/great-wave.png` and the
+//! shell embeds the same file, and both decode it with the same Rust decoder, so Load demo yields
+//! identical RGBA8 in either shell. One FNV-1a hash of the encoded bytes, asserted here and in
+//! `frontend/src/processing/demoPicture.test.ts`, ties both shells to one file.
 
-pub(crate) const DEMO_NAME: &str = "Demo fixture";
-pub(crate) const DEMO_WIDTH: u32 = 256;
-pub(crate) const DEMO_HEIGHT: u32 = 192;
+/// Name the import reports, as if the file had been opened; the browser shell uses the same name.
+pub(crate) const DEMO_NAME: &str = "great-wave.png";
 
-/// Writes the fixture into `pixels`, which must hold exactly [`DEMO_RGBA_BYTES`] bytes. Tiles, a
-/// ring and colour ramps; integer ramps and the single square root match the TypeScript source.
-pub(crate) fn fill_demo(pixels: &mut [u8]) {
-    let row_bytes = DEMO_WIDTH as usize * 4;
-    for (y, row) in pixels.chunks_exact_mut(row_bytes).enumerate() {
-        let y = u32::try_from(y).unwrap_or(u32::MAX);
-        let ramp_y = to_byte(y * 255 / (DEMO_HEIGHT - 1));
-        let dy = f64::from(y) - f64::from(DEMO_HEIGHT) / 2.0;
-        for (x, pixel) in row.chunks_exact_mut(4).enumerate() {
-            let x = u32::try_from(x).unwrap_or(u32::MAX);
-            let ramp_x = to_byte(x * 255 / (DEMO_WIDTH - 1));
-            let dx = f64::from(x) - f64::from(DEMO_WIDTH) / 2.0;
-            let ring = ((dx * dx + dy * dy).sqrt() - 72.0).abs() < 9.0;
-            let tile = ((x >> 5) + (y >> 5)) & 1;
-            let luma = if ring {
-                16
-            } else if tile == 0 {
-                ramp_x
-            } else {
-                255 - ramp_x
-            };
-            pixel[0] = luma;
-            pixel[1] = if ring { 64 } else { luma };
-            pixel[2] = ramp_y;
-            pixel[3] = 255;
-        }
-    }
-}
-
-fn to_byte(value: u32) -> u8 {
-    u8::try_from(value).unwrap_or(u8::MAX)
-}
+/// The encoded demo picture: a 720 × 480 PNG with no ancillary chunks.
+pub(crate) const DEMO_PNG: &[u8] =
+    include_bytes!("../../../../frontend/public/demo/great-wave.png");
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const DEMO_RGBA_BYTES: usize = (DEMO_WIDTH as usize) * (DEMO_HEIGHT as usize) * 4;
-
-    /// FNV-1a 64 of the TypeScript fixture (`createDemoImage().pixels`), recorded in
-    /// `frontend/src/processing/demoImage.test.ts` under the same constant.
-    const SHARED_FNV1A64: u64 = 0xbe5c_6ff2_f1f9_0429;
+    /// FNV-1a 64 of the encoded file, recorded in `frontend/src/processing/demoPicture.test.ts`
+    /// under the same constant.
+    const SHARED_FNV1A64: u64 = 0x58d3_5692_279b_e682;
 
     fn fnv1a64(bytes: &[u8]) -> u64 {
         bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
@@ -54,23 +24,49 @@ mod tests {
         })
     }
 
-    #[test]
-    fn the_native_fixture_hashes_to_the_browser_value() {
-        let mut pixels = vec![0_u8; DEMO_RGBA_BYTES];
-        fill_demo(&mut pixels);
-        assert_eq!(fnv1a64(&pixels), SHARED_FNV1A64);
+    fn chunk_types(png: &[u8]) -> Vec<[u8; 4]> {
+        let mut types = Vec::new();
+        let mut offset = 8_usize;
+        while offset + 12 <= png.len() {
+            let length = u32::from_be_bytes([
+                png[offset],
+                png[offset + 1],
+                png[offset + 2],
+                png[offset + 3],
+            ]);
+            types.push([
+                png[offset + 4],
+                png[offset + 5],
+                png[offset + 6],
+                png[offset + 7],
+            ]);
+            offset += 12 + usize::try_from(length).unwrap();
+        }
+        types
     }
 
     #[test]
-    fn the_fixture_has_the_documented_geometry_and_opaque_alpha() {
-        assert_eq!(DEMO_RGBA_BYTES, 196_608);
-        let mut pixels = vec![0_u8; DEMO_RGBA_BYTES];
-        fill_demo(&mut pixels);
-        assert!(pixels.chunks_exact(4).all(|pixel| pixel[3] == 255));
-        assert_eq!(pixels[2], 0);
+    fn the_embedded_picture_is_the_file_the_browser_serves() {
+        assert_eq!(DEMO_PNG.len(), 732_836);
+        assert_eq!(fnv1a64(DEMO_PNG), SHARED_FNV1A64);
+    }
+
+    #[test]
+    fn the_picture_is_a_plain_png_without_ancillary_chunks() {
+        assert_eq!(&DEMO_PNG[..8], b"\x89PNG\r\n\x1a\n");
         assert_eq!(
-            pixels[(DEMO_HEIGHT as usize - 1) * DEMO_WIDTH as usize * 4 + 2],
-            255
+            u32::from_be_bytes(DEMO_PNG[16..20].try_into().unwrap()),
+            720
         );
+        assert_eq!(
+            u32::from_be_bytes(DEMO_PNG[20..24].try_into().unwrap()),
+            480
+        );
+        let types = chunk_types(DEMO_PNG);
+        assert_eq!(types.first(), Some(b"IHDR"));
+        assert_eq!(types.last(), Some(b"IEND"));
+        assert!(types
+            .iter()
+            .all(|kind| [b"IHDR", b"IDAT", b"IEND"].contains(&kind)));
     }
 }

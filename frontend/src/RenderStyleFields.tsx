@@ -1,9 +1,13 @@
 import { useId } from 'react'
+import { studioCopy } from './locales/studioCopy'
 import { MAX_CONTRAST, MIN_CONTRAST } from './processing/bounds'
-import { validateColour } from './processing/protocol'
+import { COLOR_MODE_NAMES } from './processing/protocol'
 import type { ColorModeName, ColourRole } from './processing/protocol'
 import type { StudioSettings } from './processing/types'
-import { Checkbox, ColourField, SegmentedChoice, SliderField } from './ui'
+import { StyleColourField } from './StyleColourField'
+import { Checkbox, SegmentedChoice, SliderField } from './ui'
+
+export { colourProblem } from './colourDraft'
 
 export interface RenderStyleFieldsProps {
   readonly settings: StudioSettings
@@ -18,60 +22,15 @@ export interface RenderStyleFieldsProps {
   readonly onInvertChange: (value: boolean) => void
 }
 
-const COLOUR_TITLE: Readonly<Record<ColourRole, string>> = {
-  foreground: 'Foreground colour',
-  background: 'Background colour',
-}
-
-const COLOR_MODE_OPTIONS: ReadonlyArray<{ readonly value: ColorModeName; readonly label: string }> =
-  [
-    { value: 'monochrome', label: 'Monochrome' },
-    { value: 'source', label: 'Source colour' },
-  ]
-
-/** The colour problem that blocks preview and export, or `null`. */
-export function colourProblem(draft: string, role: ColourRole): string | null {
-  return validateColour(draft, role)
-}
-
-interface StyleColourFieldProps {
-  readonly role: ColourRole
-  readonly accepted: string
-  readonly draft: string
-  readonly onColourChange: (role: ColourRole, value: string) => void
-  readonly onColourDraftChange: (role: ColourRole, draft: string) => void
-}
-
-/** Connects a `ColourField` to the draft rule: only a valid hex reaches the accepted colour. */
-function StyleColourField({
-  role,
-  accepted,
-  draft,
-  onColourChange,
-  onColourDraftChange,
-}: StyleColourFieldProps) {
-  const problem = colourProblem(draft, role)
-  return (
-    <ColourField
-      label={COLOUR_TITLE[role]}
-      pickerName={`${role}Picker`}
-      hexName={role}
-      accepted={accepted}
-      draft={draft}
-      error={problem === null ? null : `Not applied: ${problem}.`}
-      onPick={(value) => onColourChange(role, value)}
-      onDraftChange={(next) => {
-        onColourDraftChange(role, next)
-        if (colourProblem(next, role) === null) onColourChange(role, next)
-      }}
-      onPickerOpen={() => onColourDraftChange(role, accepted)}
-    />
-  )
-}
+const COLOR_MODE_OPTIONS = COLOR_MODE_NAMES.map((value) => ({
+  value,
+  label: studioCopy.colour.modes[value],
+}))
 
 /**
- * Colour, colour mode, contrast and invert controls. Every control is a native element; the
- * contrast slider and invert checkbox apply on each change.
+ * Colour mode first, then the colours it uses, contrast and invert. Monochrome draws glyphs in the
+ * foreground colour; source colour ignores it, so its field is unmounted while the caller keeps the
+ * draft. The background applies in both modes. One format note describes every hex field.
  */
 export function RenderStyleFields({
   settings,
@@ -84,29 +43,39 @@ export function RenderStyleFields({
   onInvertChange,
 }: RenderStyleFieldsProps) {
   const contrastId = useId()
+  const formatId = useId()
+  const monochrome = settings.colorMode === 'monochrome'
   return (
     <div className="style-fields">
-      <StyleColourField
-        role="foreground"
-        accepted={settings.foreground}
-        draft={foregroundDraft}
-        onColourChange={onColourChange}
-        onColourDraftChange={onColourDraftChange}
-      />
-      <StyleColourField
-        role="background"
-        accepted={settings.background}
-        draft={backgroundDraft}
-        onColourChange={onColourChange}
-        onColourDraftChange={onColourDraftChange}
-      />
       <SegmentedChoice
-        legend="Colour mode"
+        legend={studioCopy.colour.modeLegend}
         columns={2}
         options={COLOR_MODE_OPTIONS}
         value={settings.colorMode}
         onChange={onColorModeChange}
       />
+      {monochrome && (
+        <StyleColourField
+          role="foreground"
+          accepted={settings.foreground}
+          draft={foregroundDraft}
+          describedBy={formatId}
+          onColourChange={onColourChange}
+          onColourDraftChange={onColourDraftChange}
+        />
+      )}
+      <StyleColourField
+        role="background"
+        accepted={settings.background}
+        draft={backgroundDraft}
+        note={monochrome ? null : studioCopy.colour.sourceBackground}
+        describedBy={formatId}
+        onColourChange={onColourChange}
+        onColourDraftChange={onColourDraftChange}
+      />
+      <p className="field-note" id={formatId}>
+        {studioCopy.colour.format}
+      </p>
       <SliderField
         id={contrastId}
         name="contrast"

@@ -17,6 +17,7 @@ import type { ColorModeName, ColourRole, RenderModeName } from './processing/pro
 import type { StudioController } from './state/controller'
 import { IMPORT_ACCEPT, IMPORT_GUIDANCE, useImportFlow } from './useImportFlow'
 import { useStudio } from './useStudio'
+import { DEMO_PRESET } from './demoPreset.constants'
 import { useStartupSource } from './useStartupSource'
 import { useStartupPreview } from './useStartupPreview'
 import { StartupPreview } from './StartupPreview'
@@ -53,6 +54,10 @@ import type { SizeSetting } from './RenderingSection'
 import { StudioStatus } from './StudioStatus'
 import { rampProblem } from './RenderModeFields'
 import { colourProblem } from './RenderStyleFields'
+import { studioCopy } from './locales/studioCopy'
+import { NewTabLink } from './NewTabLink'
+import { isNativeShell } from './runtime'
+import { COMPARE_PAGE_URL } from './studioLinks.constants'
 
 const DOWNLOAD_URL_API = defaultUrlApi()
 const THEME_OPTIONS: readonly SegmentedOption<ThemeChoice>[] = [
@@ -159,10 +164,9 @@ export default function App({ controller, native, menu = null, startup = null }:
   }, [theme])
 
   const hasSource = snapshot.metadata !== null
-  const initialSplit =
-    startup !== null && hasSource && flow.presetSource === snapshot.metadata
-      ? startup.split
-      : SPLIT_DEFAULT
+  const presetShown = hasSource && flow.presetSource === snapshot.metadata
+  const presetSplit = snapshot.metadata?.source === 'demo' ? DEMO_PRESET.split : startup?.split
+  const initialSplit = presetShown ? (presetSplit ?? SPLIT_DEFAULT) : SPLIT_DEFAULT
   const isBusy = isBusyStatus(snapshot.status)
   const settings = snapshot.settings
 
@@ -214,7 +218,8 @@ export default function App({ controller, native, menu = null, startup = null }:
   )
   const rampBlocked = rampProblem(settings.mode, rampDraft) !== null
   const colourBlocked =
-    colourProblem(foregroundDraft, 'foreground') !== null ||
+    (settings.colorMode === 'monochrome' &&
+      colourProblem(foregroundDraft, 'foreground') !== null) ||
     colourProblem(backgroundDraft, 'background') !== null
   const draftBlocker: DraftBlocker | null = rampBlocked ? 'ramp' : colourBlocked ? 'colour' : null
   const draftBlocked = draftBlocker !== null
@@ -261,6 +266,9 @@ export default function App({ controller, native, menu = null, startup = null }:
     ? null
     : exportBlockedBy(snapshot.status, hasSource, draftBlocker, exportFormat)
   const thresholdApplies = settings.mode === 'binary'
+  /* Reset only clears the source, a pending import and an error; the settings stay as they are. */
+  const resetEnabled = hasSource || isBusy || errorMessage !== null
+  const compareHref = isNativeShell() ? null : COMPARE_PAGE_URL
 
   function updateSetting(key: SizeSetting, value: number) {
     controller.updateSettings({ ...settings, [key]: value })
@@ -488,12 +496,19 @@ export default function App({ controller, native, menu = null, startup = null }:
         onChange={flow.onInputChange}
       />
       <header className="app-header">
-        <a className="brand" href="/" aria-label="Image to Binary home">
-          <span className="brand-mark" aria-hidden="true">
-            ▦
-          </span>
-          <span>Image to Binary</span>
-        </a>
+        <div className="header-identity">
+          <p className="brand">
+            <span className="brand-mark" aria-hidden="true">
+              ▦
+            </span>
+            <span>{studioCopy.header.brand}</span>
+          </p>
+          {compareHref !== null && (
+            <NewTabLink className="header-link" href={compareHref}>
+              {studioCopy.header.compareLink}
+            </NewTabLink>
+          )}
+        </div>
         <div className="header-actions">
           <Button ref={openRef} variant="primary" onClick={openImage}>
             Open image
@@ -501,7 +516,7 @@ export default function App({ controller, native, menu = null, startup = null }:
           <Button variant="secondary" onClick={flow.loadDemo}>
             Load demo
           </Button>
-          <Button variant="quiet" onClick={resetStudio}>
+          <Button variant="quiet" disabled={!resetEnabled} onClick={resetStudio}>
             Reset
           </Button>
           <SegmentedChoice
@@ -519,16 +534,9 @@ export default function App({ controller, native, menu = null, startup = null }:
         <section className="canvas-column" aria-labelledby="canvas-heading">
           <div className="canvas-head">
             <div className="canvas-toolbar">
-              <div>
-                <p className="eyebrow">Artifact workspace</p>
-                <h1 id="canvas-heading" ref={headingRef} tabIndex={-1} data-focus-fallback="true">
-                  {isOriginal
-                    ? 'Original image'
-                    : view === 'artwork'
-                      ? 'Artwork preview'
-                      : 'Split comparison'}
-                </h1>
-              </div>
+              <h1 id="canvas-heading" ref={headingRef} tabIndex={-1} data-focus-fallback="true">
+                {hasSource ? studioCopy.canvas.heading[view] : studioCopy.canvas.heading.empty}
+              </h1>
               <SegmentedChoice
                 legend="Preview view"
                 legendHidden
@@ -594,9 +602,14 @@ export default function App({ controller, native, menu = null, startup = null }:
             </div>
           </div>
           <p className="canvas-caption" id={hintId}>
-            {flow.dragActive
-              ? 'Release to open this image.'
-              : 'Drop one AVIF, BMP, GIF, HEIC, HEIF, JPEG, PNG, TIFF or WebP image anywhere in this window, or use Open image.'}
+            {flow.dragActive ? (
+              studioCopy.canvas.caption.release
+            ) : (
+              <>
+                <span className="pointer-fine-only">{studioCopy.canvas.caption.pointer}</span>
+                <span className="pointer-coarse-only">{studioCopy.canvas.caption.touch}</span>
+              </>
+            )}
           </p>
         </section>
 
@@ -622,6 +635,7 @@ export default function App({ controller, native, menu = null, startup = null }:
               backgroundDraft={backgroundDraft}
               thresholdApplies={thresholdApplies}
               animated={animated}
+              compareHref={compareHref}
               renderEnabled={gates.render}
               rendering={snapshot.status === 'processing'}
               onSizeChange={updateSetting}

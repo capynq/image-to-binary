@@ -405,6 +405,35 @@ describe('ColourField', () => {
     )
   })
 
+  it('describes the hex field by its own note first, then by shared notes, then by the error', () => {
+    mount(
+      <>
+        <p id="shared-format">Shared format</p>
+        <ColourField
+          label="Background colour"
+          pickerName="backgroundPicker"
+          hexName="background"
+          accepted="#000000"
+          draft="#00"
+          error="Not applied."
+          note="Own note"
+          describedBy="shared-format"
+          onPick={vi.fn()}
+          onDraftChange={vi.fn()}
+        />
+      </>,
+    )
+    const hex = container.querySelector<HTMLInputElement>('input[name="background"]')
+    expect(describedText(hex as HTMLInputElement)).toBe('Own note | Shared format | Not applied.')
+  })
+
+  it('renders no note of its own unless one is given', () => {
+    show(null)
+    const hex = container.querySelector<HTMLInputElement>('input[name="foreground"]')
+    expect(container.querySelector('.colour-field .field-note')).toBeNull()
+    expect(hex?.hasAttribute('aria-describedby')).toBe(false)
+  })
+
   it('describes an invalid hex draft with aria-invalid and the full error text', () => {
     show('Not applied: colour must be #RRGGBB.')
     const hex = container.querySelector<HTMLInputElement>('input[name="foreground"]')

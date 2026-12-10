@@ -8,6 +8,7 @@ import type { RenderStyleFieldsProps } from './RenderStyleFields'
 import { MAX_CONTRAST, MIN_CONTRAST } from './processing/bounds'
 import { DEFAULT_BACKGROUND, DEFAULT_FOREGROUND, FOREGROUND_MESSAGE } from './processing/protocol'
 import { DEFAULT_SETTINGS } from './processing/types'
+import { studioCopy } from './locales/studioCopy'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -147,6 +148,49 @@ describe('render style fields: colour', () => {
       act(() => control.focus())
       expect(document.activeElement).toBe(control)
     }
+  })
+})
+
+describe('render style fields: colour mode governs the colour fields', () => {
+  const SOURCE = { ...DEFAULT_SETTINGS, colorMode: 'source' as const }
+
+  function describedBy(element: Element): string[] {
+    return element.getAttribute('aria-describedby')?.split(' ') ?? []
+  }
+
+  it('puts the colour mode choice above the colour fields it governs', () => {
+    show()
+    const legend = container.querySelector('legend')
+    const picker = input('input[name="foregroundPicker"]')
+    expect(legend?.textContent).toBe('Colour mode')
+    expect(legend?.compareDocumentPosition(picker)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it('hides the foreground in source colour and says what the background does there', () => {
+    show({ settings: SOURCE, foregroundDraft: '#zz0000' })
+    expect(container.querySelector('input[name="foreground"]')).toBeNull()
+    expect(container.querySelector('input[name="foregroundPicker"]')).toBeNull()
+    const background = input('input[name="background"]')
+    const notes = describedBy(background).map((id) => document.getElementById(id)?.textContent)
+    expect(notes).toEqual([studioCopy.colour.sourceBackground, studioCopy.colour.format])
+    expect(container.querySelectorAll('.field-error')).toHaveLength(1)
+  })
+
+  it('shows the background without the source note in monochrome', () => {
+    show()
+    expect(container.textContent).not.toContain(studioCopy.colour.sourceBackground)
+  })
+
+  it('shows the hex format hint once and describes every hex field with it', () => {
+    show()
+    const hints = [...container.querySelectorAll('.field-note')].filter(
+      (note) => note.textContent === studioCopy.colour.format,
+    )
+    expect(hints).toHaveLength(1)
+    const hintId = hints[0]?.id ?? ''
+    expect(hintId).not.toBe('')
+    expect(describedBy(input('input[name="foreground"]'))).toEqual([hintId])
+    expect(describedBy(input('input[name="background"]'))).toEqual([hintId])
   })
 })
 

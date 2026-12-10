@@ -6,10 +6,10 @@ import {
   ControlledEndpoint,
   createLinkedPair,
   FakeEngine,
+  fakeDemoFetch,
   fakePngBytes,
   importViaEndpoint,
   PARAMS,
-  rgba,
   settle,
   until,
 } from './testKit'
@@ -341,7 +341,7 @@ describe('browser adapter PNG export', () => {
     const pair = createLinkedPair(new FakeEngine({ steps: 3 }))
     const adapter = createBrowserProcessingAdapter({
       createClient: () => pair.client,
-      createDemoImage: () => rgba(),
+      fetchDemoImage: fakeDemoFetch(),
     })
     const session = adapter.createSession()
     const { source } = await adapter.import(session, { kind: 'demo' }, context(1))
@@ -369,7 +369,7 @@ describe('browser adapter PNG export', () => {
     const pair = createLinkedPair(new FakeEngine({ steps: 3 }))
     const adapter = createBrowserProcessingAdapter({
       createClient: () => pair.client,
-      createDemoImage: () => rgba(),
+      fetchDemoImage: fakeDemoFetch(),
     })
     const session = adapter.createSession()
     const { source } = await adapter.import(session, { kind: 'demo' }, context(1))

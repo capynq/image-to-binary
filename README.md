@@ -111,7 +111,8 @@ Nothing is signed, notarised, uploaded or published.
 ## Using the studio
 
 1. Open an image with **Open image**, drop one image anywhere in the window, or
-   choose **Load demo** for a built-in sample.
+   choose **Load demo** for a built-in sample, Hokusai's *The Great Wave off
+   Kanagawa*.
 2. Pick a render mode: **Classic binary** (0 and 1 split at a threshold),
    **ASCII** (a ramp of up to 64 printable characters, least ink first),
    **Block** (Unicode block elements with average sampling) or **Contour**
@@ -167,9 +168,19 @@ and the script fails without it, so keep its files. The sample credits are in
 The browser studio opens with a startup demo: `frontend/public/demo/kitten-knight.gif`
 in **Split** view, playing in a loop (paused under reduced motion), with its own
 preset of Classic binary, source colour, cell 5 px and font 14 px, and the divider
-at 46 %. The preset applies to that GIF only. Opening another image, **Load demo**
-or **Reset** returns to the default settings unless they were changed. If the GIF
-cannot be fetched, the studio starts empty. The desktop app always starts empty.
+at 46 %. The preset applies to that GIF only. Opening another image or **Reset**
+returns to the default settings unless they were changed. If the GIF cannot be
+fetched, the studio starts empty. The desktop app always starts empty.
+
+**Load demo** opens `frontend/public/demo/great-wave.png`, a 720 × 480 PNG of
+Hokusai's *The Great Wave off Kanagawa* (see `THIRD_PARTY_NOTICES.md`), in
+**Split** view with its own preset of Classic binary, source colour, cell 5 px and
+font 8 px, and the divider at 50 %. The browser fetches the file and the web
+worker decodes it like an opened file; the desktop app embeds the same file in its
+binary and decodes it with the same decoder, so both show the same pixels. If the
+browser cannot fetch the file, **Load demo** reports an import error and keeps
+the image that was open. The preset gives way to the defaults when another image
+opens or **Reset** is used, unless the settings were changed meanwhile.
 
 ### Keyboard and menu shortcuts
 
@@ -286,8 +297,8 @@ These values come from the code, and the frontend pins them to the Rust constant
 
 Where a format header declares its size, a source above the pixel limit is
 rejected before pixel decoding, with a readable message. The studio starts with
-cell 12 px, font 16 px and threshold 128; the browser's startup demo uses its own
-preset (see [Animated sources](#animated-sources)).
+cell 12 px, font 16 px and threshold 128; the browser's startup demo and the Load
+demo picture use their own presets (see [Animated sources](#animated-sources)).
 
 Browser memory is the main practical constraint. Creating a session from a
 50 MP RGBA buffer needs about 200 MB in JavaScript and about 200 MB in WASM

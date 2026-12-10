@@ -10,7 +10,7 @@ export interface SliderFieldProps {
   /** Appended to the value in the visible output and in `aria-valuetext`, for example `px`. */
   readonly unit?: string
   readonly disabled?: boolean
-  readonly describedBy?: string
+  readonly describedBy?: string | undefined
   readonly onChange: (value: number) => void
 }
 

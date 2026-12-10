@@ -17,6 +17,8 @@ import type {
   SourceHandle,
 } from './workerClient'
 import { DEFAULT_RAMP } from './protocol'
+import { DEMO_IMAGE_NAME, DEMO_IMAGE_URL, DEMO_LOAD_FAILED_MESSAGE } from './demoSource.constants'
+import { fakeDemoFetch } from './testKit'
 
 const context = (operationId: number): JobContext => ({ operationId, generation: operationId })
 
@@ -154,6 +156,7 @@ function harness(overrides: Partial<BrowserAdapterOptions> = {}): {
       return client
     },
     renderPreview: () => Promise.resolve(new Blob(['png'])),
+    fetchDemoImage: fakeDemoFetch(),
     urlApi: {
       createObjectURL: () => {
         const url = `blob:browser-${created.length + 1}`
@@ -176,19 +179,47 @@ describe('browser processing adapter', () => {
     expect(clients).toHaveLength(1)
   })
 
-  it('imports the nonuniform demo fixture through the client', async () => {
-    const { adapter, clients } = harness()
+  it('fetches the bundled picture and imports it through the encoded path', async () => {
+    const requested: string[] = []
+    const { adapter, clients } = harness({
+      fetchDemoImage: (url) => {
+        requested.push(url)
+        return Promise.resolve(new Response(new Uint8Array([137, 80, 78, 71])))
+      },
+    })
     const session = adapter.createSession()
     const result = await adapter.import(session, { kind: 'demo' }, context(1))
+    expect(requested).toEqual([DEMO_IMAGE_URL])
     expect(result.metadata).toEqual({
-      name: 'Demo fixture',
-      width: 256,
-      height: 192,
+      name: DEMO_IMAGE_NAME,
+      width: 3,
+      height: 2,
       source: 'demo',
     })
-    const pixels = clients[0]?.imported
-    expect(pixels?.byteLength).toBe(256 * 192 * 4)
-    expect(new Set(pixels).size).toBeGreaterThan(4)
+    expect(clients[0]?.imported).toBeNull()
+    expect(clients[0]?.encoded?.name).toBe(DEMO_IMAGE_NAME)
+    expect(clients[0]?.encoded?.bytes).toEqual(new Uint8Array([137, 80, 78, 71]))
+  })
+
+  it('rejects the import, without hanging, when the picture is missing', async () => {
+    const { adapter, clients } = harness({
+      fetchDemoImage: () => Promise.resolve(new Response('missing', { status: 404 })),
+    })
+    const session = adapter.createSession()
+    await expect(adapter.import(session, { kind: 'demo' }, context(1))).rejects.toThrow(
+      DEMO_LOAD_FAILED_MESSAGE,
+    )
+    expect(clients[0]?.encoded).toBeNull()
+  })
+
+  it('rejects the import when the request fails', async () => {
+    const { adapter } = harness({
+      fetchDemoImage: () => Promise.reject(new TypeError('Failed to fetch')),
+    })
+    const session = adapter.createSession()
+    await expect(adapter.import(session, { kind: 'demo' }, context(1))).rejects.toThrow(
+      DEMO_LOAD_FAILED_MESSAGE,
+    )
   })
 
   it('rejects file input without creating a client', async () => {

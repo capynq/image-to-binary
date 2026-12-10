@@ -3022,6 +3022,37 @@ page a progression, `smooth` uses smoothing 30, and
 `tools/compare/build-assets.mjs` builds `frontend/public/compare/` from the
 harness output.
 
+### 10.9 Clean up the studio and replace the demo picture
+
+Goal: remove controls that have no effect in the current state, make the
+comparison page easy to find, and give Load demo a real picture.
+
+Acceptance checks: typecheck, format, tests and build pass; root and desktop
+Rust checks pass; the first-paint skeletons still align with the mounted
+layout in Chromium; the desktop smoke follows the new control states.
+
+Proposed commit title: `feat: hide inert controls and load a real demo picture`
+
+Completion checklist:
+
+- [x] Inspector shows only controls the engine uses in the current state.
+- [x] Web header and Motion group link to the comparison page.
+- [x] Load demo opens the Great Wave in both shells with its own preset.
+
+Validation: Foreground is hidden in source colour, where the renderer takes
+each cell's own colour and uses only the background, and a hidden foreground
+draft no longer blocks rendering; the threshold shows only in classic binary.
+The web-only comparison link sits in the header and the Motion group and opens
+a new tab. Load demo fetches `frontend/public/demo/great-wave.png` (Hokusai,
+Met scan, public domain, 720 x 480, IHDR/IDAT/IEND only) through the encoded
+WASM import, and the desktop shell embeds the same file and decodes it through
+the same `EncodedPlan` path; a Rust test and a frontend test pin one FNV-1a
+hash. The demo opens in classic binary, source colour, cell 5, font 8 and a
+50 % split, released like the startup preset; a failed demo load keeps the
+open image. Root and desktop Rust checks, typecheck, format, 1107 frontend
+tests and the build pass; skeleton offsets stay at 0 px for the studio and
+under 1 px for the comparison page. The desktop smoke is checked in CI only.
+
 ## Subphase 0.1 validation record
 
 - Inspected `main.py`, `image_processor.py`, and `.gitignore`.

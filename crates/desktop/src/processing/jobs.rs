@@ -12,14 +12,14 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::sync::TryLockError;
 
 use image_to_binary_adapters::session::{
-    EncodedPlan, LoopCount, OutputKind, PreviewSettings, Session, SessionError, SourcePlan, Stage,
+    EncodedPlan, LoopCount, OutputKind, PreviewSettings, Session, SessionError, Stage,
     DEFAULT_PIXEL_BUDGET,
 };
 use image_to_binary_core::Generation;
 use serde::Serialize;
 use tauri::ipc::Channel;
 
-use super::demo::{fill_demo, DEMO_HEIGHT, DEMO_NAME, DEMO_WIDTH};
+use super::demo::{DEMO_NAME, DEMO_PNG};
 use super::frame::encode_frame;
 use crate::error::{ErrorCode, IpcError};
 use crate::files::read::read_regular_file;
@@ -196,6 +196,40 @@ pub(crate) struct ImportedSource {
     pub(crate) loop_count: Option<u16>,
 }
 
+/// Dimensions and animation facts the import metadata reports for a decoded source.
+struct DecodedFacts {
+    width: u32,
+    height: u32,
+    frame_count: usize,
+    frame_delays: Vec<u16>,
+    loop_count: Option<u16>,
+}
+
+/// Decodes encoded bytes into a session and reads its metadata. Opened files and the embedded
+/// demo picture both go through here, so they decode with the same decoder and limits.
+fn open_encoded(bytes: Vec<u8>) -> Result<(DecodedFacts, Session), IpcError> {
+    EncodedPlan::new(bytes.len()).map_err(shared)?;
+    let session = EncodedPlan::decode_animated_session(bytes).map_err(shared)?;
+    let dimensions = session.source_metadata().map_err(shared)?.dimensions();
+    let frame_count = session.frame_count().map_err(shared)?;
+    let frame_delays = session
+        .frame_delays_centiseconds()
+        .map_err(shared)?
+        .to_vec();
+    let loop_count = match session.loop_count().map_err(shared)? {
+        LoopCount::Infinite => None,
+        LoopCount::Finite(repeats) => Some(repeats),
+    };
+    let facts = DecodedFacts {
+        width: dimensions.width(),
+        height: dimensions.height(),
+        frame_count,
+        frame_delays,
+        loop_count,
+    };
+    Ok((facts, session))
+}
+
 /// Reads and decodes the chosen file into a session. The held source is untouched: the launch
 /// layer commits the session only while its import is the newest, uncancelled launch.
 ///
@@ -212,32 +246,21 @@ pub(crate) fn decode_import(
     let bytes = read_regular_file(&path, MAX_ENCODED_INPUT_BYTES)?;
     let input_bytes = u64::try_from(bytes.len())
         .map_err(|_| IpcError::new(ErrorCode::ArithmeticOverflow, "the input size overflows"))?;
-    EncodedPlan::new(bytes.len()).map_err(shared)?;
-    let session = EncodedPlan::decode_animated_session(bytes).map_err(shared)?;
-    let dimensions = session.source_metadata().map_err(shared)?.dimensions();
-    let frame_count = session.frame_count().map_err(shared)?;
-    let frame_delays = session
-        .frame_delays_centiseconds()
-        .map_err(shared)?
-        .to_vec();
-    let loop_count = match session.loop_count().map_err(shared)? {
-        LoopCount::Infinite => None,
-        LoopCount::Finite(repeats) => Some(repeats),
-    };
+    let (facts, session) = open_encoded(bytes)?;
     let metadata = ImportedSource {
         name,
-        width: dimensions.width(),
-        height: dimensions.height(),
+        width: facts.width,
+        height: facts.height,
         input_bytes,
         source: "file",
-        frame_count,
-        frame_delays,
-        loop_count,
+        frame_count: facts.frame_count,
+        frame_delays: facts.frame_delays,
+        loop_count: facts.loop_count,
     };
     Ok((metadata, session))
 }
 
-/// Metadata for the built-in demo. Its pixels are generated on the worker and never cross IPC.
+/// Metadata for the built-in demo. Its pixels are decoded on the worker and never cross IPC.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ImportedDemo {
@@ -250,25 +273,23 @@ pub(crate) struct ImportedDemo {
     pub(crate) loop_count: Option<u16>,
 }
 
-/// Builds the demo fixture session. Like [`decode_import`], it leaves the held source alone.
+/// Decodes the embedded demo picture into a session, with the decoder an opened file uses. Like
+/// [`decode_import`], it leaves the held source alone.
 ///
 /// # Errors
 ///
-/// Returns the shared session errors of the RGBA source plan.
+/// Returns the decoder's typed codes; the embedded file is fixed, so a failure means a corrupt
+/// build.
 pub(crate) fn build_demo() -> Result<(ImportedDemo, Session), IpcError> {
-    let plan =
-        SourcePlan::new(u64::from(DEMO_WIDTH), u64::from(DEMO_HEIGHT), None).map_err(shared)?;
-    let mut pixels = plan.allocate().map_err(shared)?;
-    fill_demo(&mut pixels);
-    let session = plan.into_session(pixels).map_err(shared)?;
+    let (facts, session) = open_encoded(DEMO_PNG.to_vec())?;
     let metadata = ImportedDemo {
         name: DEMO_NAME,
-        width: DEMO_WIDTH,
-        height: DEMO_HEIGHT,
+        width: facts.width,
+        height: facts.height,
         source: "demo",
-        frame_count: 1,
-        frame_delays: Vec::new(),
-        loop_count: Some(0),
+        frame_count: facts.frame_count,
+        frame_delays: facts.frame_delays,
+        loop_count: facts.loop_count,
     };
     Ok((metadata, session))
 }
@@ -640,6 +661,30 @@ mod tests {
         );
         assert_eq!(imported.source, "file");
         assert!(slot.lock().is_some());
+    }
+
+    #[test]
+    fn the_demo_decodes_like_the_same_file_opened_from_disk() {
+        let (demo, session) = build_demo().unwrap();
+        assert_eq!(demo.name, "great-wave.png");
+        assert_eq!(demo.source, "demo");
+        assert_eq!((demo.width, demo.height), (720, 480));
+        assert_eq!(demo.frame_count, 1);
+        assert!(demo.frame_delays.is_empty());
+
+        let dir = TestDir::new("jobs-demo");
+        let files = FileTable::default();
+        let path = dir.file("great-wave.png", DEMO_PNG);
+        let id = files.insert_source(path).unwrap();
+        let (opened, opened_session) = decode_import(&files, id).unwrap();
+        assert_eq!(opened.name, demo.name);
+        assert_eq!((opened.width, opened.height), (demo.width, demo.height));
+        assert_eq!(opened.frame_count, demo.frame_count);
+        assert_eq!(opened.loop_count, demo.loop_count);
+        assert_eq!(
+            session.source_metadata().unwrap(),
+            opened_session.source_metadata().unwrap()
+        );
     }
 
     #[test]

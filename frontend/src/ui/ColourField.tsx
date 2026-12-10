@@ -15,11 +15,16 @@ export interface ColourFieldProps {
   readonly onDraftChange: (draft: string) => void
   /** Called when the picker opens; the caller resets the draft to the accepted colour. */
   readonly onPickerOpen?: () => void
+  /** A visible note under this field, or `null`; it describes the hex field first. */
+  readonly note?: string | null
+  /** Ids of notes outside the field, such as one format hint shared by several colour fields. */
+  readonly describedBy?: string | undefined
 }
 
 /**
  * A native colour picker beside a hex text field. The picker is always valid and applies at once;
- * the hex field reports the caller's problem text through `TextField`.
+ * the hex field reports the caller's problem text through `TextField` and is described by `note`
+ * and then by the `describedBy` ids.
  */
 export function ColourField({
   label,
@@ -31,10 +36,15 @@ export function ColourField({
   onPick,
   onDraftChange,
   onPickerOpen,
+  note = null,
+  describedBy,
 }: ColourFieldProps) {
   const pickerId = useId()
   const hexId = useId()
-  const helpId = useId()
+  const noteId = useId()
+  const described = [note === null ? undefined : noteId, describedBy]
+    .filter((part): part is string => part !== undefined && part !== '')
+    .join(' ')
 
   return (
     <div className="colour-field">
@@ -61,13 +71,15 @@ export function ColourField({
             value={draft}
             onChange={onDraftChange}
             error={error}
-            describedBy={helpId}
+            describedBy={described === '' ? undefined : described}
           />
         </div>
       </div>
-      <p className="field-note" id={helpId}>
-        Enter a colour as #RRGGBB, for example #00ff00.
-      </p>
+      {note !== null && (
+        <p className="field-note" id={noteId}>
+          {note}
+        </p>
+      )}
     </div>
   )
 }

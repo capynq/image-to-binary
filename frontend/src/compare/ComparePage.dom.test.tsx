@@ -158,6 +158,30 @@ describe('ComparePage without frame decoding', () => {
     expect(readings).toContain('400 KB before, 100 KB with Steady')
   })
 
+  it('names the baseline in each technique chip it scores against', async () => {
+    respond(manifest)
+    await renderPage()
+    const summaries = [...container.querySelectorAll('.cmp-technique-summary')].map(
+      (entry) => entry.textContent,
+    )
+    expect(summaries).toHaveLength(3)
+    for (const summary of summaries) expect(summary).toMatch(/^vs Before: /)
+    expect(radio('Steady')?.closest('label')?.textContent).toContain(
+      'vs Before: 8.0× calmer · 75% smaller',
+    )
+  })
+
+  it('names the heatmap switch and the hero instruction in plain words', async () => {
+    respond(manifest)
+    await renderPage()
+    const toggle = container.querySelector<HTMLInputElement>('input[role="switch"]')
+    expect(toggle?.closest('label')?.textContent).toBe(copy.flicker.label)
+    expect(copy.flicker.label).toBe('Highlight changing pixels')
+    expect(container.querySelector('.cmp-follow')?.textContent).toBe(
+      'Pick a clip, then choose a step to see what it changes.',
+    )
+  })
+
   it("adds each step's own gain over the new encoding", async () => {
     respond(manifest)
     await renderPage()
@@ -185,7 +209,7 @@ describe('ComparePage without frame decoding', () => {
     await act(async () => radio('Candle flame')?.click())
     const contourChip = radio('Contour')?.closest('label')?.textContent ?? ''
     expect(contourChip).toContain('113 KB · 0.5% changing')
-    expect(contourChip).not.toMatch(/calmer|smaller/)
+    expect(contourChip).not.toMatch(/calmer|smaller|vs Before/)
     await act(async () => radio('Contour')?.click())
     const metrics = container.querySelector('.cmp-metrics')?.textContent ?? ''
     expect(metrics).not.toMatch(/calmer|busier|smaller|larger/)

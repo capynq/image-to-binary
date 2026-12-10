@@ -16,6 +16,7 @@
         const choice = localStorage.getItem('image-to-binary-theme-choice')
         if (choice === 'light' || choice === 'dark') document.documentElement.dataset.theme = choice
       } catch {}
+      if (globalThis.isTauri === true) document.documentElement.dataset.shell = 'native'
     </script>
     <style>
       /* Pre-bundle skeleton that React replaces on mount. Tokens repeat src/styles.css under the
@@ -129,6 +130,13 @@
         background: var(--surface);
         background: color-mix(in srgb, var(--surface) 86%, transparent);
       }
+      .boot-identity {
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px 20px;
+      }
       .boot-brand {
         display: inline-flex;
         align-items: center;
@@ -136,6 +144,21 @@
         min-height: 44px;
         font-weight: 660;
         letter-spacing: -0.02em;
+      }
+      .boot-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        min-height: 44px;
+        font-size: 0.85rem;
+        font-weight: 600;
+      }
+      .boot-link-cue {
+        margin-left: 0.2em;
+        font-size: 0.85em;
+      }
+      :root[data-shell='native'] .boot-link {
+        display: none;
       }
       .boot-mark {
         display: grid;
@@ -215,18 +238,9 @@
         gap: 24px;
         flex-wrap: wrap;
       }
-      .boot-titles {
-        min-width: 0;
-      }
-      .boot-eyebrow {
-        display: block;
-        margin: 0 0 6px;
-        font-size: 0.75rem;
-        font-weight: 700;
-        letter-spacing: 0.08em;
-      }
       .boot-heading {
         display: block;
+        min-width: 0;
         max-width: 590px;
         font-size: clamp(1.35rem, 2.4vw, 2.25rem);
         font-weight: 700;
@@ -290,6 +304,17 @@
         font-size: 0.85rem;
         line-height: 1.5;
         overflow-wrap: anywhere;
+      }
+      .boot-pointer-fine {
+        display: none;
+      }
+      @media (hover: hover) and (pointer: fine) {
+        .boot-pointer-fine {
+          display: inline;
+        }
+        .boot-pointer-coarse {
+          display: none;
+        }
       }
       .boot-inspector {
         min-width: 0;
@@ -409,6 +434,10 @@
           align-items: flex-start;
           flex-wrap: wrap;
         }
+        .boot-identity {
+          flex: 1 1 auto;
+          justify-content: space-between;
+        }
         .boot-actions {
           width: 100%;
         }
@@ -452,9 +481,15 @@
       <p class="boot-status" role="status" aria-live="polite">Loading Image to Binary…</p>
       <div class="boot" aria-hidden="true">
         <div class="boot-header">
-          <span class="boot-brand">
-            <span class="boot-mark">▦</span>
-            <span>Image to Binary</span>
+          <span class="boot-identity">
+            <span class="boot-brand">
+              <span class="boot-mark">▦</span>
+              <span>Image to Binary</span>
+            </span>
+            <span class="boot-link"
+              ><span class="boot-bone">Animation comparison</span
+              ><span class="boot-link-cue boot-bone">↗</span></span
+            >
           </span>
           <span class="boot-actions">
             <span class="boot-button boot-bone">Open image</span>
@@ -474,10 +509,7 @@
         <div class="boot-workspace">
           <div class="boot-column">
             <div class="boot-toolbar">
-              <div class="boot-titles">
-                <span class="boot-eyebrow"><span class="boot-bone">Artifact workspace</span></span>
-                <span class="boot-heading"><span class="boot-bone">Original image</span></span>
-              </div>
+              <span class="boot-heading"><span class="boot-bone">Preview</span></span>
               <span class="boot-toggle">
                 <span class="boot-options">
                   <span class="boot-option boot-selected boot-bone"
@@ -504,9 +536,12 @@
               </span>
             </div>
             <span class="boot-caption"
-              ><span class="boot-bone"
+              ><span class="boot-bone boot-pointer-fine"
                 >Drop one AVIF, BMP, GIF, HEIC, HEIF, JPEG, PNG, TIFF or WebP image anywhere in this
                 window, or use Open image.</span
+              ><span class="boot-bone boot-pointer-coarse"
+                >Use Open image to choose one AVIF, BMP, GIF, HEIC, HEIF, JPEG, PNG, TIFF or WebP
+                image.</span
               ></span
             >
           </div>

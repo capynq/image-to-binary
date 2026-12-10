@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { THEME_CHOICE_KEY } from './appearance'
+import en from './locales/en.json'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (path: string) => readFileSync(resolve(here, path), 'utf8')
@@ -25,7 +26,10 @@ function customProperties(css: string): string[] {
   )
 }
 
-function runThemeScript(stored: string | null | Error): string | undefined {
+function runHeadScript(
+  stored: string | null | Error,
+  shell: { readonly isTauri?: unknown } = {},
+): Record<string, string> {
   const script = between(PAGES[0].html, '<script>', '</script>')
   const dataset: Record<string, string> = {}
   const storage = {
@@ -34,12 +38,24 @@ function runThemeScript(stored: string | null | Error): string | undefined {
       return key === THEME_CHOICE_KEY ? stored : null
     },
   }
-  const run = new Function('localStorage', 'document', script) as (
+  const run = new Function('localStorage', 'document', 'globalThis', script) as (
     storage: unknown,
     document: unknown,
+    shell: unknown,
   ) => void
-  run(storage, { documentElement: { dataset } })
-  return dataset['theme']
+  run(storage, { documentElement: { dataset } }, shell)
+  return dataset
+}
+
+function runThemeScript(stored: string | null | Error): string | undefined {
+  return runHeadScript(stored)['theme']
+}
+
+function visibleText(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 describe('static first-paint skeletons', () => {
@@ -84,6 +100,29 @@ describe('static first-paint skeletons', () => {
     expect(runThemeScript('sepia')).toBeUndefined()
     expect(runThemeScript(null)).toBeUndefined()
     expect(runThemeScript(new Error('storage blocked'))).toBeUndefined()
+  })
+
+  it('studio: marks the desktop shell before first paint so the web-only link stays hidden', () => {
+    expect(runHeadScript(null, { isTauri: true })['shell']).toBe('native')
+    expect(runHeadScript(new Error('storage blocked'), { isTauri: true })['shell']).toBe('native')
+    expect(runHeadScript(null)['shell']).toBeUndefined()
+    expect(runHeadScript(null, { isTauri: 'yes' })['shell']).toBeUndefined()
+    const style = between(PAGES[0].html, '<style>', '</style>')
+    expect(style).toMatch(/:root\[data-shell='native'\] \.boot-link \{\s*display: none;/)
+  })
+
+  it('studio: draws the copy the empty studio mounts with', () => {
+    const text = visibleText(between(PAGES[0].html, '<div id="root">', '<script type="module"'))
+    expect(text).toContain(en.studio.header.compareLink)
+    expect(text).toContain(en.studio.canvas.heading.empty)
+    expect(text).toContain(en.studio.canvas.caption.pointer)
+    expect(text).toContain(en.studio.canvas.caption.touch)
+    expect(text).not.toContain('Artifact workspace')
+  })
+
+  it('comparison: draws the hero instruction the page mounts with', () => {
+    const text = visibleText(between(PAGES[1].html, '<div id="root">', '<script type="module"'))
+    expect(text).toContain(en.compare.hero.follow)
   })
 
   it('comparison: has no theme script, because the page follows the system scheme only', () => {

@@ -45,10 +45,10 @@ describe('step lines', () => {
 describe('techniqueSummary', () => {
   it('scores a like-for-like technique against the baseline', () => {
     expect(techniqueSummary(before.variant, variant('steady', 100_000, 0.05), true)).toBe(
-      '8.0× calmer · 75% smaller',
+      'vs Before: 8.0× calmer · 75% smaller',
     )
     expect(techniqueSummary(before.variant, encoding.variant, true)).toBe(
-      'About as busy · About the same size',
+      'vs Before: About as busy · About the same size',
     )
     expect(techniqueSummary(undefined, encoding.variant, true)).toBeNull()
   })

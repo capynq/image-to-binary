@@ -8,7 +8,7 @@
     "hero": {
       "title": "Character art that holds still",
       "lede": "Image to Binary turns animated GIFs into art made of characters. It used to convert every frame on its own, so cells near the threshold flipped back and forth and animations shimmered into noise.",
-      "follow": "Pick a clip, then step through the changes one at a time, each playing in sync with the old engine."
+      "follow": "Pick a clip, then choose a step to see what it changes."
     },
     "picker": {
       "heading": "Pick a clip"
@@ -82,7 +82,7 @@
       "unsupported": "This browser can't decode GIF frames here, so each animation plays on its own and can't be paused or scrubbed."
     },
     "flicker": {
-      "label": "Show flicker",
+      "label": "Highlight changing pixels",
       "hint": "Paints every pixel that changed since the previous frame pink. Less pink means a calmer animation."
     },
     "metrics": {
@@ -99,6 +99,7 @@
       "still": "Nothing changes",
       "changeDetail": "{before}% before, {after}% with {name}",
       "summarySeparator": " · ",
+      "summaryBaseline": "vs {name}: {summary}",
       "stepCalmer": "{factor}× calmer than {name} alone",
       "stepBusier": "{factor}× busier than {name} alone",
       "stepChangeSame": "About as busy as {name} alone",
@@ -183,15 +184,67 @@
     }
   },
   "studio": {
+    "header": {
+      "brand": "Image to Binary",
+      "compareLink": "Animation comparison"
+    },
+    "newTab": "(opens in a new tab)",
+    "demo": {
+      "loadFailed": "The demo picture could not be loaded."
+    },
+    "canvas": {
+      "heading": {
+        "empty": "Preview",
+        "original": "Original image",
+        "artwork": "Artwork preview",
+        "split": "Split comparison"
+      },
+      "caption": {
+        "pointer": "Drop one AVIF, BMP, GIF, HEIC, HEIF, JPEG, PNG, TIFF or WebP image anywhere in this window, or use Open image.",
+        "touch": "Use Open image to choose one AVIF, BMP, GIF, HEIC, HEIF, JPEG, PNG, TIFF or WebP image.",
+        "release": "Release to open this image."
+      },
+      "emptyPrompt": "Open an image to turn it into character art, or load the demo."
+    },
+    "exportFormats": {
+      "png": {
+        "choice": "PNG image",
+        "name": "PNG",
+        "lead": "PNG",
+        "help": "PNG uses the current rendering settings."
+      },
+      "text": {
+        "choice": "UTF-8 text",
+        "name": "text",
+        "lead": "Text",
+        "help": "Text uses the same grid and settings as PNG."
+      },
+      "gif": {
+        "choice": "Animated GIF",
+        "name": "GIF",
+        "lead": "GIF",
+        "help": "GIF encodes every frame at the source timing with the current settings."
+      }
+    },
+    "fontSize": {
+      "blockHint": "Block mode paints shapes instead of font glyphs, so font size only sets the size and shape of each block."
+    },
     "renderMode": {
       "contour": {
         "label": "Contour",
         "hint": "Contour uses average sampling. Strokes follow strong edges; flat areas use a dotted shading ramp."
       }
     },
-    "threshold": {
-      "applies": "The threshold splits cells into 0 and 1 in classic binary mode.",
-      "ignored": "The threshold has no effect in ASCII, block or contour mode."
+    "colour": {
+      "modeLegend": "Colour mode",
+      "modes": {
+        "monochrome": "Monochrome",
+        "source": "Source colour"
+      },
+      "foreground": "Foreground colour",
+      "background": "Background colour",
+      "format": "Enter colours as #RRGGBB, for example #00ff00.",
+      "sourceBackground": "Characters take the image's own colours. The background fills the gaps and shows through transparent areas."
     },
     "motion": {
       "legend": "Motion",
@@ -203,7 +256,8 @@
         "label": "Smoothing",
         "unit": "%",
         "hint": "Eases cells into each new frame. Calms fast flicker but blurs motion; 0 turns it off."
-      }
+      },
+      "compareLink": "See these settings compared on sample clips"
     }
   }
 }
