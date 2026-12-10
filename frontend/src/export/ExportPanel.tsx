@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { studioCopy } from '../locales/studioCopy'
 import { focusReachable } from '../studioActions'
 import {
   Button,
@@ -45,10 +46,10 @@ export interface ExportPanelProps {
 }
 
 /**
- * Inspector export section. Every phase renders one primary control: Export, Cancel, Download
- * (with Export again), or Retry. Focus follows `exportFocusTarget` when the control it was on is
- * replaced, so keyboard users are never left on `body`. This panel's live region is the only
- * announcer of the export lifecycle.
+ * Inspector export section, compact enough for the pinned dock. Every phase renders one primary
+ * control: Export, Cancel, Download (with Export again), or Retry. Focus follows
+ * `exportFocusTarget` when the control it was on is replaced, so keyboard users are never left on
+ * `body`. This panel's live region is the only announcer of the export lifecycle.
  *
  * The format control is a radio group, not a second export button: one primary control, one
  * focus path and one announcement path stay for every format. It is hidden while an export runs,
@@ -126,25 +127,24 @@ export function ExportPanel(props: ExportPanelProps) {
   const shownWords = EXPORT_FORMAT_WORDS[shown]
   const choiceWords = EXPORT_FORMAT_WORDS[choice]
   const formatChoice = props.onFormatChange
+  const formats = props.formats ?? exportFormatChoices(false)
   const showsFormatChoice = phase !== 'running' && phase !== 'preparing'
 
   return (
     <InspectorSection
-      title="Export"
+      title={studioCopy.inspector.sections.export}
       className="export-section"
       sectionRef={panelRef}
       headingRef={headingRef}
       focusableHeading
     >
-      <p className="section-help">{choiceWords.help}</p>
-
       {formatChoice !== undefined && showsFormatChoice && (
         <SegmentedChoice
-          legend="Format"
-          columns={2}
+          legend={studioCopy.export.formatLegend}
+          columns={formats.length > 2 ? 3 : 2}
           className="format-fieldset"
           optionsClassName="format-options"
-          options={(props.formats ?? exportFormatChoices(false)).map((value) => ({
+          options={formats.map((value) => ({
             value,
             label: EXPORT_FORMAT_WORDS[value].choice,
           }))}

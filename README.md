@@ -113,7 +113,7 @@ Nothing is signed, notarised, uploaded or published.
 1. Open an image with **Open image**, drop one image anywhere in the window, or
    choose **Load demo** for a built-in sample, Hokusai's *The Great Wave off
    Kanagawa*.
-2. Pick a render mode: **Classic binary** (0 and 1 split at a threshold),
+2. Pick a render mode from the sample tiles under **Style**: **Classic binary** (0 and 1 split at a threshold),
    **ASCII** (a ramp of up to 64 printable characters, least ink first),
    **Block** (Unicode block elements with average sampling) or **Contour**
    (average sampling; strong edges between neighbouring cells draw `-`, `/`,
@@ -121,13 +121,15 @@ Nothing is signed, notarised, uploaded or published.
 3. Adjust cell size, font size, threshold, colours, colour mode, contrast and
    invert tones. The artwork refreshes about 250 ms after the last change: the
    previous artwork stays on screen, dimmed, under an **Updating…** badge until
-   the new one is ready. Press **Render artwork** to render at once, or
-   **Escape** to cancel an automatic update until the next change. A newly
-   opened image renders as soon as its preview is ready.
+   the new one is ready. Returning to settings already rendered for the same
+   image shows that artwork at once from a cache. **Escape** cancels an
+   automatic update until the next change; **Render artwork** then appears in
+   the canvas toolbar to render it on demand. A newly opened image renders as
+   soon as its preview is ready.
 4. Switch the view between **Original**, **Artwork** and **Split** (a draggable
    divider over both images), zoom, pan and fit.
-5. Choose **PNG image**, **UTF-8 text** or, for an animated source,
-   **Animated GIF**, and press **Export**. In the browser, then choose
+5. In the Export panel at the bottom of the sidebar, choose **PNG**, **Text**
+   (UTF-8) or, for an animated source, **GIF**, and press **Export**. In the browser, then choose
    **Download**. On desktop, a save dialog opens. **Cancel** stops a running job.
 
 The theme choice (System, Light or Dark) is stored in the browser's
@@ -434,7 +436,7 @@ desktop app, other operating systems, other hardware, and variance across runs.
 | Processing | WASM in a module worker | Rust on a native worker thread |
 | Export | Blob, then browser download | Streamed PNG, text or GIF written atomically to a chosen file |
 | Animation | Every frame rendered as a PNG object URL, within a 512 MiB budget per run | Every frame rendered on request over IPC, within the same 512 MiB budget per run |
-| Footer and text | "Images are processed locally on this device." | Same text |
+| Privacy note | "Images are processed locally on this device." on the empty canvas | Same text |
 | Memory | Bound by the WASM heap | Decoded working set up to 1 GiB |
 
 The desktop app's end-to-end smoke run passes locally on macOS arm64 and in CI

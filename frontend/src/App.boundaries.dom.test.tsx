@@ -90,8 +90,10 @@ function rampProps(overrides: Partial<RenderModeFieldsProps>): RenderModeFieldsP
   return {
     mode: 'ascii',
     rampDraft: DEFAULT_RAMP,
+    threshold: 128,
     onModeChange: vi.fn(),
     onRampDraftChange: vi.fn(),
+    onThresholdChange: vi.fn(),
     ...overrides,
   }
 }
@@ -206,7 +208,9 @@ describe('focus across view switches and viewport commands', () => {
     act(() => split?.focus())
     act(() => split?.click())
     expect(document.activeElement).toBe(split)
-    expect(container.querySelector('#canvas-heading')?.textContent).toBe('Split comparison')
+    expect(container.querySelector('#canvas-heading')?.textContent).toBe(
+      controller.getSnapshot().metadata?.name,
+    )
   })
 
   it('keeps focus on a viewport command after it runs', async () => {

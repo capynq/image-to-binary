@@ -287,7 +287,7 @@
     )
     await newArtwork(styleBefore, 'styled artwork rendered after colour change')
     const beforeManual = artworkSrc()
-    await clickEnabled('Render artwork')
+    await invoke('smoke_menu_action', { id: 'view.render' })
     const styledPreview = await newArtwork(beforeManual, 'styled artwork after the manual Render')
     out.autoRender.badges = { cellSize: resizeBadge, ramp: rampBadge, colour: colourBadge }
     out.style = {

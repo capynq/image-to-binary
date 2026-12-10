@@ -6,7 +6,6 @@ import { ExportPanel } from './export/ExportPanel'
 import { exportFilename } from './export/downloadName'
 import { EXPORT_FORMAT_WORDS, exportFormatChoices } from './export/exportFormats'
 import type { ExportPhase } from './export/exportFocus'
-import { footerStatusLabel, useFooterAnnouncement } from './export/footerAnnouncement'
 import { useExportDownload } from './export/useExportDownload'
 import { defaultUrlApi } from './processing/demoAdapter'
 import type { NativeFiles } from './processing/nativeFiles'
@@ -36,7 +35,6 @@ import {
 } from './studioActions'
 import type { StudioAction, StudioGates, StudioHandlers } from './studioActions'
 import { syncMenuState } from './processing/nativeMenu'
-import { Button, SegmentedChoice, StatusRegion } from './ui'
 import type { SegmentedOption } from './ui'
 import {
   currentSystemTheme,
@@ -46,6 +44,9 @@ import {
   THEME_COLOUR,
 } from './appearance'
 import type { Theme, ThemeChoice } from './appearance'
+import { AppHeader } from './AppHeader'
+import { CanvasToolbar } from './CanvasToolbar'
+import { CANVAS_HEADING_ID } from './CanvasToolbar.constants'
 import { EmptyCanvas } from './EmptyCanvas'
 import { MetadataSection } from './MetadataSection'
 import type { MotionSetting } from './MotionFields'
@@ -55,16 +56,12 @@ import { StudioStatus } from './StudioStatus'
 import { rampProblem } from './RenderModeFields'
 import { colourProblem } from './RenderStyleFields'
 import { studioCopy } from './locales/studioCopy'
-import { NewTabLink } from './NewTabLink'
 import { isNativeShell } from './runtime'
+import { studioStatusLabel, useStatusAnnouncement } from './statusAnnouncement'
+import type { StatusChipState } from './StatusChip'
 import { COMPARE_PAGE_URL } from './studioLinks.constants'
 
 const DOWNLOAD_URL_API = defaultUrlApi()
-const THEME_OPTIONS: readonly SegmentedOption<ThemeChoice>[] = [
-  { value: 'system', label: 'System' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-]
 
 function activeHtmlElement(): HTMLElement | null {
   const active = document.activeElement
@@ -133,13 +130,11 @@ export default function App({ controller, native, menu = null, startup = null }:
   const [exportSettled, setExportSettled] = useState(0)
   const openRef = useRef<HTMLButtonElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
-  const [inspectorOpen, setInspectorOpen] = useState(true)
   const [rampDraft, setRampDraft] = useState(() => snapshot.settings.ramp)
   const [foregroundDraft, setForegroundDraft] = useState(() => snapshot.settings.foreground)
   const [backgroundDraft, setBackgroundDraft] = useState(() => snapshot.settings.background)
   const [chosenFormat, setExportFormat] = useState<ExportFormat>('png')
   const [runFormat, setRunFormat] = useState<ExportFormat>('png')
-  const artworkReasonId = useId()
   const animated = snapshot.animation !== null
   const exportFormat: ExportFormat = chosenFormat === 'gif' && !animated ? 'png' : chosenFormat
 
@@ -189,11 +184,7 @@ export default function App({ controller, native, menu = null, startup = null }:
       : view === 'artwork'
         ? snapshot.preview !== null
         : snapshot.original !== null && snapshot.preview !== null
-  const viewName = isOriginal
-    ? 'original image'
-    : view === 'artwork'
-      ? 'artwork'
-      : 'split comparison'
+  const viewName = studioCopy.canvas.viewNames[view]
   const exportFailed = snapshot.export.status === 'failed'
   const errorMessage =
     flow.localError ?? (snapshot.status === 'error' && !exportFailed ? snapshot.error : null)
@@ -211,7 +202,7 @@ export default function App({ controller, native, menu = null, startup = null }:
     exportArtifact?.format ?? runFormat,
   )
   const download = useExportDownload(exportArtifact, downloadName, DOWNLOAD_URL_API)
-  const footerAnnouncement = useFooterAnnouncement(snapshot.status, snapshot.export.status)
+  const announcement = useStatusAnnouncement(snapshot.status, snapshot.export.status)
   const exportPhase = exportPhaseOf(
     snapshot.export.status,
     download !== null || savedExport !== null,
@@ -265,7 +256,6 @@ export default function App({ controller, native, menu = null, startup = null }:
   const exportBlock = canExport
     ? null
     : exportBlockedBy(snapshot.status, hasSource, draftBlocker, exportFormat)
-  const thresholdApplies = settings.mode === 'binary'
   /* Reset only clears the source, a pending import and an error; the settings stay as they are. */
   const resetEnabled = hasSource || isBusy || errorMessage !== null
   const compareHref = isNativeShell() ? null : COMPARE_PAGE_URL
@@ -438,32 +428,45 @@ export default function App({ controller, native, menu = null, startup = null }:
   const wasBusy = useRef(isBusy)
   const busyOrigin = useRef<HTMLElement | null>(null)
   const busyWasExport = useRef(false)
+  const renderRef = useRef<HTMLButtonElement>(null)
+  const renderRequested = useRef(false)
+  const busyFromRender = useRef(false)
   useEffect(() => {
     const previous = wasBusy.current
     wasBusy.current = isBusy
     if (!previous && isBusy) {
       busyOrigin.current = activeHtmlElement()
       busyWasExport.current = snapshot.status === 'exporting'
+      busyFromRender.current = renderRequested.current
+      renderRequested.current = false
     }
     if (!previous || isBusy) return
-    const origin = busyOrigin.current
+    /* The toolbar render button unmounts while busy; aim at the one offered now, if any. */
+    const origin = busyFromRender.current ? renderRef.current : busyOrigin.current
     busyOrigin.current = null
+    busyFromRender.current = false
     if (busyWasExport.current || !isFocusLost(document.activeElement)) return
     focusReachable(origin, headingRef.current)
   }, [isBusy, snapshot.status])
 
+  function renderFromToolbar(): void {
+    renderRequested.current = true
+    if (!runAction('render')) renderRequested.current = false
+  }
+
   const draftBlockedText = draftBlocker === null ? undefined : DRAFT_BLOCK_ARTWORK[draftBlocker]
+  const viewLabels = studioCopy.canvas.views
   const viewOptions: readonly SegmentedOption<ViewMode>[] = [
-    { value: 'original', label: 'Original', disabled: !gates.original },
+    { value: 'original', label: viewLabels.original, disabled: !gates.original },
     {
       value: 'artwork',
-      label: 'Artwork',
+      label: viewLabels.artwork,
       disabled: !gates.artwork,
       description: draftBlockedText,
     },
     {
       value: 'split',
-      label: 'Split',
+      label: viewLabels.split,
       disabled: !gates.split,
       description: draftBlockedText,
     },
@@ -472,6 +475,37 @@ export default function App({ controller, native, menu = null, startup = null }:
     isBusy && snapshot.status !== 'exporting' && !startupLoading ? busyLabel : null
   const artworkShown = viewReady && !isOriginal
   const refreshing = artworkShown && artworkRefreshing
+  const emptyShown = !viewReady && !startupShown
+  const artworkStale =
+    snapshot.preview === null || snapshot.previewRevision !== snapshot.settingsRevision
+  /* Offered only when nothing will bring the artwork up to date by itself: after a cancelled or failed render. */
+  const renderOffered =
+    hasSource &&
+    artworkStale &&
+    !autoRender.pending &&
+    !snapshot.artworkUpdating &&
+    !isBusy &&
+    !startupShown &&
+    !emptyShown
+  const artworkOutOfDate = renderOffered && snapshot.status !== 'error'
+  const chipLabel = startupLoading
+    ? studioStatusLabel('processing')
+    : !isBusy && artworkRefreshing
+      ? studioCopy.status.updating
+      : artworkOutOfDate
+        ? studioCopy.status.stale
+        : studioStatusLabel(snapshot.status)
+  const statusState: StatusChipState =
+    isBusy || artworkRefreshing || startupLoading
+      ? 'busy'
+      : snapshot.status === 'error'
+        ? 'attention'
+        : artworkOutOfDate
+          ? 'stale'
+          : hasSource
+            ? 'ready'
+            : 'idle'
+  const notices = draftBlocker !== null || statusBusyLabel !== null || errorMessage !== null
 
   return (
     <div
@@ -482,7 +516,7 @@ export default function App({ controller, native, menu = null, startup = null }:
       onDrop={flow.onDrop}
     >
       <a className="skip-link" href="#main-content">
-        Skip to workspace
+        {studioCopy.skipLink}
       </a>
       <input
         ref={flow.inputRef}
@@ -491,75 +525,55 @@ export default function App({ controller, native, menu = null, startup = null }:
         name="image"
         accept={IMPORT_ACCEPT}
         tabIndex={-1}
-        aria-label="Choose an image file"
+        aria-label={studioCopy.canvas.fileInput}
         aria-describedby={hintId}
         onChange={flow.onInputChange}
       />
-      <header className="app-header">
-        <div className="header-identity">
-          <p className="brand">
-            <span className="brand-mark" aria-hidden="true">
-              ▦
-            </span>
-            <span>{studioCopy.header.brand}</span>
-          </p>
-          {compareHref !== null && (
-            <NewTabLink className="header-link" href={compareHref}>
-              {studioCopy.header.compareLink}
-            </NewTabLink>
-          )}
-        </div>
-        <div className="header-actions">
-          <Button ref={openRef} variant="primary" onClick={openImage}>
-            Open image
-          </Button>
-          <Button variant="secondary" onClick={flow.loadDemo}>
-            Load demo
-          </Button>
-          <Button variant="quiet" disabled={!resetEnabled} onClick={resetStudio}>
-            Reset
-          </Button>
-          <SegmentedChoice
-            legend="Appearance"
-            legendHidden
-            className="theme-choice"
-            options={THEME_OPTIONS}
-            value={themeChoice}
-            onChange={chooseTheme}
-          />
-        </div>
-      </header>
+      <p className="visually-hidden" id={hintId}>
+        {studioCopy.canvas.fileHint}
+      </p>
+      <AppHeader
+        openRef={openRef}
+        resetEnabled={resetEnabled}
+        compareHref={compareHref}
+        themeChoice={themeChoice}
+        onOpen={openImage}
+        onLoadDemo={flow.loadDemo}
+        onReset={resetStudio}
+        onThemeChange={chooseTheme}
+      />
 
       <main className="workspace" id="main-content">
-        <section className="canvas-column" aria-labelledby="canvas-heading">
-          <div className="canvas-head">
-            <div className="canvas-toolbar">
-              <h1 id="canvas-heading" ref={headingRef} tabIndex={-1} data-focus-fallback="true">
-                {hasSource ? studioCopy.canvas.heading[view] : studioCopy.canvas.heading.empty}
-              </h1>
-              <SegmentedChoice
-                legend="Preview view"
-                legendHidden
-                className="view-toggle"
-                columns={3}
-                options={viewOptions}
-                value={view}
-                onChange={(next) => runAction(next)}
+        <section className="canvas-column" aria-labelledby={CANVAS_HEADING_ID}>
+          <CanvasToolbar
+            headingRef={headingRef}
+            heading={snapshot.metadata?.name ?? studioCopy.canvas.emptyHeading}
+            headingTitle={snapshot.metadata?.name}
+            statusLabel={chipLabel}
+            statusState={statusState}
+            announcement={announcement}
+            viewOptions={viewOptions}
+            view={view}
+            onViewChange={(next) => runAction(next)}
+            renderOffered={renderOffered}
+            renderEnabled={gates.render}
+            renderRef={renderRef}
+            onRender={renderFromToolbar}
+          />
+          {notices && (
+            <div className="canvas-notices">
+              {draftBlocker !== null && (
+                <p className="field-note">{DRAFT_BLOCK_ARTWORK[draftBlocker]}</p>
+              )}
+              <StudioStatus
+                busyLabel={statusBusyLabel}
+                onCancel={() => runAction('cancel')}
+                errorMessage={errorMessage}
+                guidance={IMPORT_GUIDANCE}
+                onChooseAnother={openImage}
               />
             </div>
-            {draftBlocker !== null && (
-              <p className="field-note" id={artworkReasonId}>
-                {DRAFT_BLOCK_ARTWORK[draftBlocker]}
-              </p>
-            )}
-            <StudioStatus
-              busyLabel={statusBusyLabel}
-              onCancel={() => runAction('cancel')}
-              errorMessage={errorMessage}
-              guidance={IMPORT_GUIDANCE}
-              onChooseAnother={openImage}
-            />
-          </div>
+          )}
           <div
             className={`artifact-frame ${viewReady || startupShown ? 'has-fixture' : ''} ${startupShown ? 'has-startup' : ''} ${refreshing ? 'is-refreshing' : ''}`}
             aria-busy={refreshing || startupLoading || undefined}
@@ -572,8 +586,8 @@ export default function App({ controller, native, menu = null, startup = null }:
                   sourceToken={snapshot.metadata}
                   original={snapshot.original}
                   artwork={snapshot.preview}
-                  originalAlt="Original image"
-                  artworkAlt="Binary artwork preview"
+                  originalAlt={studioCopy.canvas.originalAlt}
+                  artworkAlt={studioCopy.canvas.artworkAlt}
                   visible={viewReady}
                   playback={playback}
                   initialSplit={initialSplit}
@@ -583,7 +597,7 @@ export default function App({ controller, native, menu = null, startup = null }:
             {startup !== null && startupShown && (
               <StartupPreview source={startup} leaving={startupPhase === 'leaving'} />
             )}
-            {!viewReady && !startupShown && (
+            {emptyShown && (
               <EmptyCanvas
                 hasSource={hasSource}
                 isBusy={isBusy}
@@ -598,46 +612,22 @@ export default function App({ controller, native, menu = null, startup = null }:
               />
             )}
             <div className="canvas-status" role="status" aria-live="polite">
-              {refreshing && !startupLoading && <span className="updating-badge">Updating…</span>}
+              {refreshing && !startupLoading && (
+                <span className="updating-badge">{studioCopy.canvas.updating}</span>
+              )}
             </div>
           </div>
-          <p className="canvas-caption" id={hintId}>
-            {flow.dragActive ? (
-              studioCopy.canvas.caption.release
-            ) : (
-              <>
-                <span className="pointer-fine-only">{studioCopy.canvas.caption.pointer}</span>
-                <span className="pointer-coarse-only">{studioCopy.canvas.caption.touch}</span>
-              </>
-            )}
-          </p>
         </section>
 
-        <aside
-          className={`inspector ${inspectorOpen ? 'is-open' : 'is-closed'}`}
-          aria-label="Rendering inspector"
-        >
-          <button
-            className="inspector-toggle"
-            type="button"
-            aria-expanded={inspectorOpen}
-            aria-controls="inspector-panel"
-            onClick={() => setInspectorOpen((open) => !open)}
-          >
-            <span>Inspector</span>
-            <span aria-hidden="true">{inspectorOpen ? '−' : '+'}</span>
-          </button>
-          <div className="inspector-content" id="inspector-panel">
+        <aside className="inspector" aria-label={studioCopy.inspector.label}>
+          <div className="inspector-scroll">
             <RenderingSection
               settings={settings}
               rampDraft={rampDraft}
               foregroundDraft={foregroundDraft}
               backgroundDraft={backgroundDraft}
-              thresholdApplies={thresholdApplies}
               animated={animated}
               compareHref={compareHref}
-              renderEnabled={gates.render}
-              rendering={snapshot.status === 'processing'}
               onSizeChange={updateSetting}
               onModeChange={updateMode}
               onRampDraftChange={updateRampDraft}
@@ -647,13 +637,14 @@ export default function App({ controller, native, menu = null, startup = null }:
               onContrastChange={updateContrast}
               onInvertChange={updateInvert}
               onMotionChange={updateMotion}
-              onRender={() => runAction('render')}
             />
             <MetadataSection
               metadata={snapshot.metadata}
               original={snapshot.original}
               preview={snapshot.preview}
             />
+          </div>
+          <div className="inspector-dock">
             <ExportPanel
               phase={exportPhase}
               canExport={canExport}
@@ -675,12 +666,11 @@ export default function App({ controller, native, menu = null, startup = null }:
         </aside>
       </main>
 
-      <footer className="status-bar">
-        <span className={`status-dot ${hasSource ? 'is-active' : ''}`} aria-hidden="true" />
-        <span aria-hidden="true">{footerStatusLabel(snapshot.status)}</span>
-        <span className="status-note">Images are processed locally on this device.</span>
-        <StatusRegion className="visually-hidden">{footerAnnouncement}</StatusRegion>
-      </footer>
+      {flow.dragActive && (
+        <div className="drop-overlay">
+          <p className="drop-message">{studioCopy.canvas.release}</p>
+        </div>
+      )}
     </div>
   )
 }

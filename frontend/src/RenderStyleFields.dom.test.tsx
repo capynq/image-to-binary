@@ -69,13 +69,18 @@ function errorOf(name: string): HTMLElement {
 }
 
 describe('render style fields: colour', () => {
-  it('labels the picker and the hex field visibly for each role', () => {
+  it('labels each role in one compact row: a visible picker label and a named hex field', () => {
     show()
     const labels = [...container.querySelectorAll('label')].map((label) => label.textContent)
     expect(labels).toContain('Foreground colour')
     expect(labels).toContain('Foreground colour hex')
     expect(labels).toContain('Background colour')
     expect(labels).toContain('Background colour hex')
+    const hexLabel = container.querySelector(`label[for="${input('input[name="foreground"]').id}"]`)
+    expect(hexLabel?.classList).toContain('visually-hidden')
+    expect(input('input[name="foreground"]').placeholder).toBe(studioCopy.colour.placeholder)
+    const row = input('input[name="foregroundPicker"]').closest('.colour-field')
+    expect(row?.contains(input('input[name="foreground"]'))).toBe(true)
     expect(input('input[name="foregroundPicker"]').type).toBe('color')
     expect(input('input[name="backgroundPicker"]').type).toBe('color')
     expect(input('input[name="foreground"]').type).toBe('text')
@@ -114,9 +119,7 @@ describe('render style fields: colour', () => {
     expect(field.getAttribute('aria-invalid')).toBe('true')
     expect(error.textContent).toBe(`Not applied: ${FOREGROUND_MESSAGE}.`)
     expect(error.getAttribute('aria-live')).toBe('polite')
-    const described = field.getAttribute('aria-describedby')?.split(' ') ?? []
-    expect(described).toContain(error.id)
-    expect(described.length).toBe(2)
+    expect(field.getAttribute('aria-describedby')?.split(' ')).toEqual([error.id])
     expect(props.onColourChange).not.toHaveBeenCalled()
   })
 
@@ -166,31 +169,21 @@ describe('render style fields: colour mode governs the colour fields', () => {
     expect(legend?.compareDocumentPosition(picker)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
-  it('hides the foreground in source colour and says what the background does there', () => {
+  it('hides the foreground in source colour and keeps the background row', () => {
     show({ settings: SOURCE, foregroundDraft: '#zz0000' })
     expect(container.querySelector('input[name="foreground"]')).toBeNull()
     expect(container.querySelector('input[name="foregroundPicker"]')).toBeNull()
-    const background = input('input[name="background"]')
-    const notes = describedBy(background).map((id) => document.getElementById(id)?.textContent)
-    expect(notes).toEqual([studioCopy.colour.sourceBackground, studioCopy.colour.format])
+    expect(describedBy(input('input[name="background"]'))).toEqual([])
     expect(container.querySelectorAll('.field-error')).toHaveLength(1)
   })
 
-  it('shows the background without the source note in monochrome', () => {
-    show()
-    expect(container.textContent).not.toContain(studioCopy.colour.sourceBackground)
-  })
-
-  it('shows the hex format hint once and describes every hex field with it', () => {
-    show()
-    const hints = [...container.querySelectorAll('.field-note')].filter(
-      (note) => note.textContent === studioCopy.colour.format,
-    )
-    expect(hints).toHaveLength(1)
-    const hintId = hints[0]?.id ?? ''
-    expect(hintId).not.toBe('')
-    expect(describedBy(input('input[name="foreground"]'))).toEqual([hintId])
-    expect(describedBy(input('input[name="background"]'))).toEqual([hintId])
+  it('shows no explanatory notes: the hex fields carry their format as a placeholder', () => {
+    for (const settings of [DEFAULT_SETTINGS, SOURCE]) {
+      show({ settings })
+      expect(container.querySelector('.field-note')).toBeNull()
+      expect(describedBy(input('input[name="background"]'))).toEqual([])
+      expect(input('input[name="background"]').placeholder).toBe(studioCopy.colour.placeholder)
+    }
   })
 })
 
@@ -205,8 +198,30 @@ describe('render style fields: colour mode', () => {
     expect(monochrome.name).toBe(source.name)
     expect(monochrome.name).not.toBe('')
     expect(
-      [...container.querySelectorAll('.mode-option')].map((option) => option.textContent),
+      [...container.querySelectorAll('.mode-option .choice-label')].map(
+        (option) => option.textContent,
+      ),
     ).toEqual(['Monochrome', 'Source colour'])
+  })
+
+  it('previews each colour mode in the accepted colours, hidden from assistive technology', () => {
+    show({ settings: { ...DEFAULT_SETTINGS, foreground: '#112233', background: '#445566' } })
+    const swatch = (value: string) =>
+      input(`input[type="radio"][value="${value}"]`)
+        .closest('label')
+        ?.querySelector<HTMLElement>('.choice-visual .colour-swatch')
+    for (const value of ['monochrome', 'source']) {
+      expect(swatch(value)?.closest('[aria-hidden="true"]')).not.toBeNull()
+      expect(swatch(value)?.style.backgroundColor).toBe('rgb(68, 85, 102)')
+    }
+    const colours = (value: string) =>
+      new Set(
+        [...(swatch(value)?.querySelectorAll<HTMLElement>('.colour-swatch-row span') ?? [])].map(
+          (glyph) => glyph.style.color,
+        ),
+      )
+    expect([...colours('monochrome')]).toEqual(['rgb(17, 34, 51)'])
+    expect(colours('source').size).toBeGreaterThan(1)
   })
 
   it('reports the chosen colour mode', () => {

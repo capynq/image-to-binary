@@ -175,6 +175,18 @@ describe('InspectorSection', () => {
     expect(container.querySelector('section')?.className).toBe('control-section export-section')
     expect(container.querySelector('h2')?.getAttribute('tabindex')).toBe('-1')
   })
+
+  it('places an aside control at the end of the heading row, outside the heading', () => {
+    mount(
+      <InspectorSection title="Motion" aside={<a href="/elsewhere">More</a>}>
+        <p>Body</p>
+      </InspectorSection>,
+    )
+    const row = container.querySelector('.section-heading')
+    expect(row?.lastElementChild?.tagName).toBe('A')
+    expect(container.querySelector('h2')?.textContent).toBe('Motion')
+    expect(container.querySelector('h2 a')).toBeNull()
+  })
 })
 
 describe('MetadataList', () => {

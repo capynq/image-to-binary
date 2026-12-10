@@ -1,39 +1,41 @@
+import { fillTemplate } from './compare/template'
+import { studioCopy } from './locales/studioCopy'
 import { formatBytes } from './useImportFlow'
 import type { StudioSnapshot } from './processing/types'
-import { InspectorSection, MetadataList } from './ui'
+import { MetadataList } from './ui'
 import type { MetadataItem } from './ui'
 
 export type MetadataSource = Pick<StudioSnapshot, 'metadata' | 'original' | 'preview'>
 
-/** Inspector metadata: every name, size and dimension in full, or a prompt when nothing is open. */
+/**
+ * The open image's names, sizes and dimensions in full, inside a native disclosure that starts
+ * closed. Nothing is rendered while no image is open, so no empty list stays in the document.
+ */
 export function MetadataSection({ metadata, original, preview }: MetadataSource) {
-  if (metadata === null) {
-    return (
-      <InspectorSection title="Metadata">
-        <p className="section-help">Open an image to inspect its metadata.</p>
-      </InspectorSection>
-    )
-  }
+  if (metadata === null) return null
+  const copy = studioCopy.metadata
+  const pixels = (width: number, height: number) => fillTemplate(copy.pixels, { width, height })
   const items: MetadataItem[] = [
-    { label: 'Filename', value: metadata.name },
-    { label: 'Dimensions', value: `${metadata.width} × ${metadata.height} px` },
+    { label: copy.filename, value: metadata.name },
+    { label: copy.dimensions, value: pixels(metadata.width, metadata.height) },
     ...(metadata.inputBytes === undefined
       ? []
-      : [{ label: 'File size', value: formatBytes(metadata.inputBytes) }]),
+      : [{ label: copy.fileSize, value: formatBytes(metadata.inputBytes) }]),
     {
-      label: 'Source',
-      value: metadata.source === 'demo' ? 'Built-in demo' : 'Local file',
+      label: copy.source,
+      value: metadata.source === 'demo' ? copy.sources.demo : copy.sources.file,
     },
     ...(original === null
       ? []
-      : [{ label: 'Original preview', value: `${original.width} × ${original.height} px` }]),
+      : [{ label: copy.originalPreview, value: pixels(original.width, original.height) }]),
     ...(preview === null
       ? []
-      : [{ label: 'Artwork preview', value: `${preview.width} × ${preview.height} px` }]),
+      : [{ label: copy.artworkPreview, value: pixels(preview.width, preview.height) }]),
   ]
   return (
-    <InspectorSection title="Metadata">
+    <details className="control-section details-section">
+      <summary className="details-summary">{studioCopy.inspector.sections.details}</summary>
       <MetadataList items={items} />
-    </InspectorSection>
+    </details>
   )
 }

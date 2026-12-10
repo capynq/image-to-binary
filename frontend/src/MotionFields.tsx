@@ -3,22 +3,22 @@ import { MAX_SMOOTHING, MAX_STEADINESS, MIN_SMOOTHING, MIN_STEADINESS } from './
 import { studioCopy } from './locales/studioCopy'
 import { NewTabLink } from './NewTabLink'
 import { SMOOTHING_STEP, STEADINESS_STEP } from './MotionFields.constants'
-import { SliderField } from './ui'
+import { InspectorSection, SliderField } from './ui'
 
 export type MotionSetting = 'steadiness' | 'smoothing'
 
 export interface MotionFieldsProps {
   readonly steadiness: number
   readonly smoothing: number
-  /** Page that compares these settings on sample clips, linked under the sliders, or `null`. */
+  /** Page that compares these settings on sample clips, linked from the heading row, or `null`. */
   readonly compareHref?: string | null
   readonly onChange: (key: MotionSetting, value: number) => void
 }
 
 /**
- * The temporal filter of an animation: a native fieldset named by its legend, holding the
- * steadiness and smoothing sliders, each described by the visible hint beneath it, and a link to
- * the comparison page when `compareHref` is given.
+ * The temporal filter of an animation: an inspector section holding the steadiness and smoothing
+ * sliders. When `compareHref` is given, the heading row carries a small new-tab link whose
+ * accessible name says where it goes.
  */
 export function MotionFields({
   steadiness,
@@ -28,12 +28,19 @@ export function MotionFields({
 }: MotionFieldsProps) {
   const copy = studioCopy.motion
   const steadinessId = useId()
-  const steadinessHintId = useId()
   const smoothingId = useId()
-  const smoothingHintId = useId()
   return (
-    <fieldset className="motion-fields">
-      <legend className="motion-legend">{copy.legend}</legend>
+    <InspectorSection
+      title={copy.legend}
+      className="motion-section"
+      aside={
+        compareHref === null ? undefined : (
+          <NewTabLink className="section-link" href={compareHref}>
+            <span className="visually-hidden">{copy.compareLink}</span>
+          </NewTabLink>
+        )
+      }
+    >
       <SliderField
         id={steadinessId}
         name="steadiness"
@@ -42,12 +49,8 @@ export function MotionFields({
         max={MAX_STEADINESS}
         step={STEADINESS_STEP}
         value={steadiness}
-        describedBy={steadinessHintId}
         onChange={(value) => onChange('steadiness', value)}
       />
-      <p className="field-note" id={steadinessHintId}>
-        {copy.steadiness.hint}
-      </p>
       <SliderField
         id={smoothingId}
         name="smoothing"
@@ -57,19 +60,8 @@ export function MotionFields({
         max={MAX_SMOOTHING}
         step={SMOOTHING_STEP}
         value={smoothing}
-        describedBy={smoothingHintId}
         onChange={(value) => onChange('smoothing', value)}
       />
-      <p className="field-note" id={smoothingHintId}>
-        {copy.smoothing.hint}
-      </p>
-      {compareHref !== null && (
-        <p className="field-note motion-compare">
-          <NewTabLink className="inline-link" href={compareHref}>
-            {copy.compareLink}
-          </NewTabLink>
-        </p>
-      )}
-    </fieldset>
+    </InspectorSection>
   )
 }

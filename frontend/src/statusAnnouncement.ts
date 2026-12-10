@@ -1,28 +1,31 @@
 import { useState } from 'react'
-import type { ExportStatus } from '../processing/types'
+import { studioCopy } from './locales/studioCopy'
+import type { ExportStatus } from './processing/types'
 
-export function footerStatusLabel(status: string): string {
+/** The short label of a studio status, as the toolbar chip shows it and the live region speaks it. */
+export function studioStatusLabel(status: string): string {
+  const copy = studioCopy.status
   switch (status) {
     case 'idle':
-      return 'Ready for an image'
+      return copy.idle
     case 'importing':
-      return 'Importing image'
+      return copy.importing
     case 'processing':
-      return 'Rendering preview'
+      return copy.processing
     case 'exporting':
-      return 'Preparing export'
+      return copy.exporting
     case 'cancelled':
-      return 'Operation cancelled'
+      return copy.cancelled
     case 'error':
-      return 'Action needs attention'
+      return copy.error
     case 'disposed':
-      return 'Studio closed'
+      return copy.disposed
     default:
-      return 'Preview ready'
+      return copy.ready
   }
 }
 
-export interface FooterAnnouncementState {
+export interface StatusAnnouncementState {
   readonly status: string
   readonly exportStatus: ExportStatus
   readonly label: string
@@ -33,11 +36,11 @@ export interface FooterAnnouncementState {
  * preview error is spoken by its role=alert panel, so both keep the previous label. Import, preview
  * and supersession by a setting or source change are new work and speak their own label.
  */
-export function nextFooterAnnouncement(
-  previous: FooterAnnouncementState,
+export function nextStatusAnnouncement(
+  previous: StatusAnnouncementState,
   status: string,
   exportStatus: ExportStatus,
-): FooterAnnouncementState {
+): StatusAnnouncementState {
   const exportTransition =
     status === 'exporting' ||
     (previous.status === 'exporting' && (exportStatus !== 'idle' || status === 'cancelled'))
@@ -45,22 +48,22 @@ export function nextFooterAnnouncement(
   return {
     status,
     exportStatus,
-    label: exportTransition || spokenByAlert ? previous.label : footerStatusLabel(status),
+    label: exportTransition || spokenByAlert ? previous.label : studioStatusLabel(status),
   }
 }
 
 /**
- * Returns the label of the footer's visually hidden live region. The region changes only for
+ * Returns the label of the studio's visually hidden live region. The region changes only for
  * non-export transitions, so the export lifecycle is never announced twice.
  */
-export function useFooterAnnouncement(status: string, exportStatus: ExportStatus): string {
-  const [state, setState] = useState<FooterAnnouncementState>(() => ({
+export function useStatusAnnouncement(status: string, exportStatus: ExportStatus): string {
+  const [state, setState] = useState<StatusAnnouncementState>(() => ({
     status,
     exportStatus,
-    label: footerStatusLabel(status),
+    label: studioStatusLabel(status),
   }))
   if (state.status === status && state.exportStatus === exportStatus) return state.label
-  const next = nextFooterAnnouncement(state, status, exportStatus)
+  const next = nextStatusAnnouncement(state, status, exportStatus)
   setState(next)
   return next.label
 }

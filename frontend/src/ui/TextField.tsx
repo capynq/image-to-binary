@@ -10,6 +10,10 @@ export interface TextFieldProps {
   readonly error: string | null
   /** Existing ids that describe the field, such as a visible note; the error id is added after them. */
   readonly describedBy?: string | undefined
+  /** Hides the label visually; it stays the field's accessible name. */
+  readonly labelHidden?: boolean
+  /** Example of the expected format, shown while the field is empty. */
+  readonly placeholder?: string | undefined
 }
 
 /**
@@ -25,6 +29,8 @@ export function TextField({
   onChange,
   error,
   describedBy,
+  labelHidden = false,
+  placeholder,
 }: TextFieldProps) {
   const errorId = useId()
   const ids = [describedBy, error === null ? undefined : errorId].filter(
@@ -32,7 +38,7 @@ export function TextField({
   )
   return (
     <>
-      <label className="field-label" htmlFor={id}>
+      <label className={labelHidden ? 'visually-hidden' : 'field-label'} htmlFor={id}>
         {label}
       </label>
       <input
@@ -41,6 +47,7 @@ export function TextField({
         name={name}
         type="text"
         value={value}
+        placeholder={placeholder}
         autoComplete="off"
         spellCheck={false}
         aria-invalid={error !== null}

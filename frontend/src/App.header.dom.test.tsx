@@ -96,26 +96,96 @@ describe('studio header', () => {
     expect(container.querySelector('.eyebrow')).toBeNull()
     expect(container.textContent).not.toContain('Artifact workspace')
   })
+
+  it('keeps Open image, Load demo and Reset together in the header actions', () => {
+    mount()
+    const actions = header().querySelector('.header-actions')
+    const labels = [...(actions?.querySelectorAll('button') ?? [])].map(
+      (candidate) => candidate.textContent,
+    )
+    expect(labels).toEqual([
+      studioCopy.header.open,
+      studioCopy.header.loadDemo,
+      studioCopy.header.reset,
+    ])
+    expect(labels).toEqual(['Open image', 'Load demo', 'Reset'])
+  })
+
+  it('offers the appearance as three native radios named by their words, drawn as icons with tooltips', () => {
+    mount()
+    const group = header().querySelector('fieldset.theme-choice')
+    expect(group?.querySelector('legend')?.textContent).toBe(studioCopy.header.themeLegend)
+    const radios = [...(group?.querySelectorAll<HTMLInputElement>('input[type="radio"]') ?? [])]
+    expect(radios.map((radio) => radio.value)).toEqual(['system', 'light', 'dark'])
+    expect(radios.map((radio) => radio.closest('label')?.textContent)).toEqual([
+      'System',
+      'Light',
+      'Dark',
+    ])
+    for (const radio of radios) {
+      const label = radio.closest('label')
+      expect(label?.querySelector('.visually-hidden')?.textContent).toBe(label?.textContent ?? '')
+      expect(label?.querySelector('svg')?.closest('[aria-hidden="true"]')).not.toBeNull()
+      expect(label?.getAttribute('title')).toBe(label?.textContent)
+    }
+  })
+})
+
+describe('studio chrome', () => {
+  it('has no footer status bar; the status lives in the canvas toolbar', async () => {
+    mount()
+    expect(container.querySelector('footer')).toBeNull()
+    expect(container.querySelector('.status-bar')).toBeNull()
+    const chip = container.querySelector('.canvas-toolbar .status-chip')
+    expect(chip?.getAttribute('aria-hidden')).toBe('true')
+    expect(chip?.textContent).toBe(studioCopy.status.idle)
+    await act(async () => {
+      await controller.loadDemo()
+    })
+    await settle()
+    expect(container.querySelector('.canvas-toolbar .status-chip')?.textContent).toBe(
+      studioCopy.status.ready,
+    )
+    expect(container.querySelector('.canvas-toolbar [role="status"]')?.className).toBe(
+      'visually-hidden',
+    )
+  })
+
+  it('says images stay on this device only in the empty canvas', async () => {
+    mount()
+    expect(container.querySelector('.empty-canvas')?.textContent).toContain(
+      studioCopy.canvas.localNote,
+    )
+    await act(async () => {
+      await controller.loadDemo()
+    })
+    await settle()
+    expect(container.textContent).not.toContain(studioCopy.canvas.localNote)
+  })
 })
 
 describe('empty studio', () => {
   it('names the empty canvas neutrally and disables Reset while nothing is open', () => {
     mount()
-    expect(heading()).toBe(studioCopy.canvas.heading.empty)
+    expect(heading()).toBe(studioCopy.canvas.emptyHeading)
+    expect(container.querySelector('#canvas-heading')?.hasAttribute('title')).toBe(false)
     expect(button('Reset').disabled).toBe(true)
   })
 
-  it('names the view and enables Reset once an image is open, then returns on Reset', async () => {
+  it('names the open file and enables Reset once an image is open, then returns on Reset', async () => {
     mount()
     await act(async () => {
       await controller.loadDemo()
     })
     await settle()
-    expect(heading()).toBe(studioCopy.canvas.heading.original)
+    const name = controller.getSnapshot().metadata?.name ?? ''
+    expect(name).not.toBe('')
+    expect(heading()).toBe(name)
+    expect(container.querySelector('#canvas-heading')?.getAttribute('title')).toBe(name)
     expect(button('Reset').disabled).toBe(false)
     act(() => button('Reset').click())
     expect(controller.getSnapshot().metadata).toBeNull()
-    expect(heading()).toBe(studioCopy.canvas.heading.empty)
+    expect(heading()).toBe(studioCopy.canvas.emptyHeading)
     expect(button('Reset').disabled).toBe(true)
     expect(document.activeElement).toBe(button('Open image'))
   })
@@ -129,20 +199,44 @@ describe('empty studio', () => {
     expect(controller.getSnapshot().metadata).toBeNull()
     expect(controller.getSnapshot().status).toBe('error')
     expect(button('Reset').disabled).toBe(false)
+    const chip = container.querySelector<HTMLElement>('.canvas-toolbar .status-chip')
+    expect(chip?.dataset.state).toBe('attention')
+    expect(chip?.textContent).toBe(studioCopy.status.error)
   })
 
-  it('offers drop wording only to fine pointers and does not repeat it in the empty canvas', () => {
+  it('describes the file input without a visible caption and invites a drop on fine pointers only', () => {
     mount()
-    const caption = container.querySelector('.canvas-caption')
-    expect(caption?.querySelector('.pointer-fine-only')?.textContent).toBe(
-      studioCopy.canvas.caption.pointer,
-    )
-    expect(caption?.querySelector('.pointer-coarse-only')?.textContent).toBe(
-      studioCopy.canvas.caption.touch,
-    )
-    expect(studioCopy.canvas.caption.touch).not.toMatch(/drop/i)
-    const empty = container.querySelector('.empty-canvas')?.textContent ?? ''
-    expect(empty).toContain(studioCopy.canvas.emptyPrompt)
-    expect(empty).not.toMatch(/drop/i)
+    expect(container.querySelector('.canvas-caption')).toBeNull()
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')
+    const hint = document.getElementById(input?.getAttribute('aria-describedby') ?? '')
+    expect(hint?.textContent).toBe(studioCopy.canvas.fileHint)
+    expect(hint?.classList).toContain('visually-hidden')
+    const prompt = (pointer: 'fine' | 'coarse') =>
+      container.querySelector(`.empty-canvas .pointer-${pointer}-only`)?.textContent ?? ''
+    expect(prompt('fine')).toBe(studioCopy.canvas.emptyPromptPointer)
+    expect(prompt('fine')).toMatch(/^Drop /)
+    expect(prompt('coarse')).toBe(studioCopy.canvas.emptyPrompt)
+    expect(prompt('coarse')).not.toMatch(/drop/i)
+  })
+
+  it('shows the release overlay only while a file is dragged over the window', () => {
+    mount()
+    const shell = container.querySelector<HTMLElement>('.app-shell')
+    expect(container.querySelector('.drop-overlay')).toBeNull()
+    const dragged = (type: string) => {
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'dataTransfer', { value: { types: ['Files'], files: [] } })
+      return event
+    }
+    act(() => {
+      shell?.dispatchEvent(dragged('dragenter'))
+    })
+    expect(shell?.classList).toContain('is-dragging')
+    expect(container.querySelector('.drop-overlay')?.textContent).toBe(studioCopy.canvas.release)
+    act(() => {
+      shell?.dispatchEvent(dragged('dragleave'))
+    })
+    expect(shell?.classList).not.toContain('is-dragging')
+    expect(container.querySelector('.drop-overlay')).toBeNull()
   })
 })

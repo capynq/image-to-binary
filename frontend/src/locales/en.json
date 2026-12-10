@@ -186,54 +186,121 @@
   "studio": {
     "header": {
       "brand": "Image to Binary",
-      "compareLink": "Animation comparison"
+      "compareLink": "Animation comparison",
+      "open": "Open image",
+      "loadDemo": "Load demo",
+      "reset": "Reset",
+      "themeLegend": "Appearance",
+      "themes": {
+        "system": "System",
+        "light": "Light",
+        "dark": "Dark"
+      }
     },
+    "skipLink": "Skip to workspace",
     "newTab": "(opens in a new tab)",
+    "notApplied": "Not applied: {problem}.",
     "demo": {
       "loadFailed": "The demo picture could not be loaded."
     },
     "canvas": {
-      "heading": {
-        "empty": "Preview",
-        "original": "Original image",
-        "artwork": "Artwork preview",
-        "split": "Split comparison"
+      "emptyHeading": "Preview",
+      "viewLegend": "Preview view",
+      "views": {
+        "original": "Original",
+        "artwork": "Artwork",
+        "split": "Split"
       },
-      "caption": {
-        "pointer": "Drop one AVIF, BMP, GIF, HEIC, HEIF, JPEG, PNG, TIFF or WebP image anywhere in this window, or use Open image.",
-        "touch": "Use Open image to choose one AVIF, BMP, GIF, HEIC, HEIF, JPEG, PNG, TIFF or WebP image.",
-        "release": "Release to open this image."
+      "viewNames": {
+        "original": "original image",
+        "artwork": "artwork",
+        "split": "split comparison"
       },
-      "emptyPrompt": "Open an image to turn it into character art, or load the demo."
+      "render": "Render artwork",
+      "updating": "Updating…",
+      "originalAlt": "Original image",
+      "artworkAlt": "Binary artwork preview",
+      "fileInput": "Choose an image file",
+      "fileHint": "Choose one AVIF, BMP, GIF, HEIC, HEIF, JPEG, PNG, TIFF or WebP image, or drop it anywhere in this window.",
+      "release": "Release to open this image.",
+      "emptyPrompt": "Open an image to turn it into character art, or load the demo.",
+      "emptyPromptPointer": "Drop an image here or open one to turn it into character art.",
+      "localNote": "Images are processed locally on this device.",
+      "preparing": "Preparing the {view}…",
+      "renderingArtwork": "Rendering artwork…",
+      "notRendered": "The {view} has not been rendered yet.",
+      "showOriginal": "Show original"
+    },
+    "status": {
+      "idle": "Ready for an image",
+      "importing": "Importing image",
+      "processing": "Rendering preview",
+      "exporting": "Preparing export",
+      "cancelled": "Operation cancelled",
+      "error": "Action needs attention",
+      "disposed": "Studio closed",
+      "ready": "Preview ready",
+      "updating": "Updating preview",
+      "stale": "Preview out of date"
+    },
+    "inspector": {
+      "label": "Rendering inspector",
+      "sections": {
+        "style": "Style",
+        "size": "Size",
+        "colour": "Colour",
+        "details": "Details",
+        "export": "Export"
+      }
+    },
+    "metadata": {
+      "filename": "Filename",
+      "dimensions": "Dimensions",
+      "fileSize": "File size",
+      "source": "Source",
+      "originalPreview": "Original preview",
+      "artworkPreview": "Artwork preview",
+      "pixels": "{width} × {height} px",
+      "sources": {
+        "demo": "Built-in demo",
+        "file": "Local file"
+      }
     },
     "exportFormats": {
       "png": {
-        "choice": "PNG image",
+        "choice": "PNG",
         "name": "PNG",
-        "lead": "PNG",
-        "help": "PNG uses the current rendering settings."
+        "lead": "PNG"
       },
       "text": {
-        "choice": "UTF-8 text",
+        "choice": "Text",
         "name": "text",
-        "lead": "Text",
-        "help": "Text uses the same grid and settings as PNG."
+        "lead": "Text"
       },
       "gif": {
-        "choice": "Animated GIF",
+        "choice": "GIF",
         "name": "GIF",
-        "lead": "GIF",
-        "help": "GIF encodes every frame at the source timing with the current settings."
+        "lead": "GIF"
       }
     },
-    "fontSize": {
-      "blockHint": "Block mode paints shapes instead of font glyphs, so font size only sets the size and shape of each block."
+    "export": {
+      "formatLegend": "Format"
+    },
+    "size": {
+      "cellSize": "Cell size",
+      "fontSize": "Font size",
+      "unit": "px"
     },
     "renderMode": {
-      "contour": {
-        "label": "Contour",
-        "hint": "Contour uses average sampling. Strokes follow strong edges; flat areas use a dotted shading ramp."
-      }
+      "legend": "Render mode",
+      "labels": {
+        "binary": "Classic binary",
+        "ascii": "ASCII",
+        "block": "Block",
+        "contour": "Contour"
+      },
+      "threshold": "Threshold",
+      "ramp": "Ramp, least ink first"
     },
     "colour": {
       "modeLegend": "Colour mode",
@@ -243,19 +310,19 @@
       },
       "foreground": "Foreground colour",
       "background": "Background colour",
-      "format": "Enter colours as #RRGGBB, for example #00ff00.",
-      "sourceBackground": "Characters take the image's own colours. The background fills the gaps and shows through transparent areas."
+      "hex": "{label} hex",
+      "placeholder": "#RRGGBB",
+      "contrast": "Contrast",
+      "invert": "Invert tones"
     },
     "motion": {
       "legend": "Motion",
       "steadiness": {
-        "label": "Steadiness",
-        "hint": "Holds a cell until it changes by more than this many levels. Higher is steadier; 0 turns it off."
+        "label": "Steadiness"
       },
       "smoothing": {
         "label": "Smoothing",
-        "unit": "%",
-        "hint": "Eases cells into each new frame. Calms fast flicker but blurs motion; 0 turns it off."
+        "unit": "%"
       },
       "compareLink": "See these settings compared on sample clips"
     }

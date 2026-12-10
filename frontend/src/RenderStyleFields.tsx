@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { ColourModeSwatch } from './ColourModeSwatch'
 import { studioCopy } from './locales/studioCopy'
 import { MAX_CONTRAST, MIN_CONTRAST } from './processing/bounds'
 import { COLOR_MODE_NAMES } from './processing/protocol'
@@ -22,15 +23,11 @@ export interface RenderStyleFieldsProps {
   readonly onInvertChange: (value: boolean) => void
 }
 
-const COLOR_MODE_OPTIONS = COLOR_MODE_NAMES.map((value) => ({
-  value,
-  label: studioCopy.colour.modes[value],
-}))
-
 /**
- * Colour mode first, then the colours it uses, contrast and invert. Monochrome draws glyphs in the
- * foreground colour; source colour ignores it, so its field is unmounted while the caller keeps the
- * draft. The background applies in both modes. One format note describes every hex field.
+ * Colour mode as two native radio tiles that preview it in the accepted colours, then the colours
+ * it uses, contrast and invert. Monochrome draws glyphs in the foreground colour; source colour
+ * ignores it, so its row is unmounted while the caller keeps the draft. The background applies in
+ * both modes.
  */
 export function RenderStyleFields({
   settings,
@@ -42,44 +39,52 @@ export function RenderStyleFields({
   onContrastChange,
   onInvertChange,
 }: RenderStyleFieldsProps) {
+  const copy = studioCopy.colour
   const contrastId = useId()
-  const formatId = useId()
   const monochrome = settings.colorMode === 'monochrome'
   return (
     <div className="style-fields">
       <SegmentedChoice
-        legend={studioCopy.colour.modeLegend}
+        legend={copy.modeLegend}
         columns={2}
-        options={COLOR_MODE_OPTIONS}
+        className="colour-tile-choice"
+        optionsClassName="colour-tiles"
+        options={COLOR_MODE_NAMES.map((value) => ({
+          value,
+          label: copy.modes[value],
+          visual: (
+            <ColourModeSwatch
+              mode={value}
+              foreground={settings.foreground}
+              background={settings.background}
+            />
+          ),
+        }))}
         value={settings.colorMode}
         onChange={onColorModeChange}
       />
-      {monochrome && (
+      <div className="colour-rows">
+        {monochrome && (
+          <StyleColourField
+            role="foreground"
+            accepted={settings.foreground}
+            draft={foregroundDraft}
+            onColourChange={onColourChange}
+            onColourDraftChange={onColourDraftChange}
+          />
+        )}
         <StyleColourField
-          role="foreground"
-          accepted={settings.foreground}
-          draft={foregroundDraft}
-          describedBy={formatId}
+          role="background"
+          accepted={settings.background}
+          draft={backgroundDraft}
           onColourChange={onColourChange}
           onColourDraftChange={onColourDraftChange}
         />
-      )}
-      <StyleColourField
-        role="background"
-        accepted={settings.background}
-        draft={backgroundDraft}
-        note={monochrome ? null : studioCopy.colour.sourceBackground}
-        describedBy={formatId}
-        onColourChange={onColourChange}
-        onColourDraftChange={onColourDraftChange}
-      />
-      <p className="field-note" id={formatId}>
-        {studioCopy.colour.format}
-      </p>
+      </div>
       <SliderField
         id={contrastId}
         name="contrast"
-        label="Contrast"
+        label={copy.contrast}
         min={MIN_CONTRAST}
         max={MAX_CONTRAST}
         step={1}
@@ -88,7 +93,7 @@ export function RenderStyleFields({
       />
       <Checkbox
         name="invert"
-        label="Invert tones"
+        label={copy.invert}
         checked={settings.invert}
         onChange={onInvertChange}
       />

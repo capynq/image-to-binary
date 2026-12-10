@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RenderModeFields } from './RenderModeFields'
 import type { RenderModeFieldsProps } from './RenderModeFields'
 import { studioCopy } from './locales/studioCopy'
-import { DEFAULT_RAMP, samplingForMode } from './processing/protocol'
+import { MODE_SAMPLES } from './modeSamples.constants'
+import { DEFAULT_RAMP, RENDER_MODE_NAMES, samplingForMode } from './processing/protocol'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -32,8 +33,10 @@ function show(overrides: Partial<RenderModeFieldsProps> = {}): RenderModeFieldsP
   const props: RenderModeFieldsProps = {
     mode: 'binary',
     rampDraft: DEFAULT_RAMP,
+    threshold: 128,
     onModeChange: vi.fn(),
     onRampDraftChange: vi.fn(),
+    onThresholdChange: vi.fn(),
     ...overrides,
   }
   const target = root ?? createRoot(container)
@@ -60,10 +63,10 @@ function typeInto(input: HTMLInputElement, value: string): void {
 }
 
 describe('render mode fields', () => {
-  it('offers classic binary, ASCII, block and contour, with classic binary selected by default', () => {
+  it('offers classic binary, ASCII, block and contour as tiles, with classic binary selected by default', () => {
     show()
-    const labels = [...container.querySelectorAll('.mode-option')].map(
-      (option) => option.querySelector('span:not(.visually-hidden)')?.textContent,
+    const labels = [...container.querySelectorAll('.mode-option .choice-label')].map(
+      (label) => label.textContent,
     )
     expect(labels).toEqual(['Classic binary', 'ASCII', 'Block', 'Contour'])
     expect(radio('binary').checked).toBe(true)
@@ -71,10 +74,41 @@ describe('render mode fields', () => {
     expect(radio('block').checked).toBe(false)
     expect(radio('contour').checked).toBe(false)
     const options = container.querySelector('.mode-options')
-    expect(options?.classList).toContain('render-mode-options')
+    expect(options?.classList).toContain('mode-tiles')
     expect(options?.classList).toContain('segmented-columns-2')
     expect(rampInput()).toBeNull()
     expect(container.querySelector('legend')?.textContent).toBe('Render mode')
+  })
+
+  it("draws each tile with the engine's own sample, every row intact and hidden from assistive technology", () => {
+    show()
+    for (const mode of RENDER_MODE_NAMES) {
+      const tile = radio(mode).closest('label')
+      const visual = tile?.querySelector('.choice-visual')
+      expect(visual?.getAttribute('aria-hidden')).toBe('true')
+      const rows = [...(visual?.querySelectorAll('.mode-sample-row') ?? [])].map(
+        (row) => row.textContent,
+      )
+      expect(rows).toEqual(MODE_SAMPLES[mode])
+      expect(rows).toHaveLength(8)
+      for (const row of rows) expect([...(row ?? '')]).toHaveLength(20)
+    }
+  })
+
+  it('names each radio by its mode label alone, so the sample is never read out', () => {
+    show()
+    for (const mode of RENDER_MODE_NAMES) {
+      const tile = radio(mode).closest('label')
+      const walker = document.createTreeWalker(tile as Node, NodeFilter.SHOW_TEXT)
+      const spoken: string[] = []
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        if (node.parentElement?.closest('[aria-hidden="true"]') === null) {
+          spoken.push(node.textContent ?? '')
+        }
+      }
+      expect(spoken.join('')).toBe(studioCopy.renderMode.labels[mode])
+      expect(radio(mode).hasAttribute('aria-describedby')).toBe(false)
+    }
   })
 
   it('reports mode choices through the native radio buttons', () => {
@@ -87,24 +121,40 @@ describe('render mode fields', () => {
     expect(props.onModeChange).toHaveBeenLastCalledWith('contour')
   })
 
-  it('describes contour as an average-sampling mode without the custom ramp field', () => {
-    show({ mode: 'contour', rampDraft: '' })
-    expect(radio('contour').checked).toBe(true)
-    expect(samplingForMode('contour')).toBe('average')
-    expect(container.querySelector('.field-note')?.textContent).toBe(
-      studioCopy.renderMode.contour.hint,
+  it('shows the threshold directly under the tiles for classic binary only', () => {
+    const props = show({ threshold: 90 })
+    const threshold = container.querySelector<HTMLInputElement>('input#threshold')
+    expect(threshold?.value).toBe('90')
+    expect(container.querySelector(`label[for="threshold"]`)?.textContent).toBe(
+      studioCopy.renderMode.threshold,
     )
-    expect(container.textContent).toContain('Contour uses average sampling.')
-    expect(rampInput()).toBeNull()
-    expect(container.querySelector('.field-error')).toBeNull()
+    typeInto(threshold as HTMLInputElement, '100')
+    expect(props.onThresholdChange).toHaveBeenLastCalledWith(100)
+    for (const mode of ['ascii', 'block', 'contour'] as const) {
+      show({ mode })
+      expect(container.querySelector('input#threshold')).toBeNull()
+    }
   })
 
-  it('shows the ramp field for ASCII with the default ramp and states the forced sampling', () => {
+  it('adds no control and no note for block or contour', () => {
+    for (const mode of ['block', 'contour'] as const) {
+      show({ mode, rampDraft: '' })
+      expect(radio(mode).checked).toBe(true)
+      expect(samplingForMode(mode)).toBe('average')
+      expect(rampInput()).toBeNull()
+      expect(container.querySelector('input#threshold')).toBeNull()
+      expect(container.querySelector('.field-error')).toBeNull()
+      expect(container.querySelector('.field-note')).toBeNull()
+    }
+  })
+
+  it('shows the ramp field for ASCII with the default ramp and no help note', () => {
     show({ mode: 'ascii' })
     const input = rampInput()
     expect(input?.value).toBe(DEFAULT_RAMP)
     expect(input?.getAttribute('aria-invalid')).toBe('false')
-    expect(container.textContent).toContain('ASCII uses average sampling.')
+    expect(input?.hasAttribute('aria-describedby')).toBe(false)
+    expect(container.querySelector('.field-note')).toBeNull()
     expect(container.querySelector('label[for="' + input?.id + '"]')?.textContent).toBe(
       'Ramp, least ink first',
     )
@@ -117,9 +167,7 @@ describe('render mode fields', () => {
     expect(error?.textContent).toBe('Not applied: ramp must contain at least one character.')
     expect(error?.getAttribute('aria-live')).toBe('polite')
     expect(input?.getAttribute('aria-invalid')).toBe('true')
-    const described = input?.getAttribute('aria-describedby')?.split(' ') ?? []
-    expect(described).toContain(error?.id)
-    expect(described.length).toBe(2)
+    expect(input?.getAttribute('aria-describedby')?.split(' ')).toEqual([error?.id])
     expect(props.onRampDraftChange).not.toHaveBeenCalled()
   })
 
@@ -132,7 +180,7 @@ describe('render mode fields', () => {
     const error = container.querySelector<HTMLElement>('.field-error')
     expect(error?.textContent).toBe('')
     expect(input?.getAttribute('aria-invalid')).toBe('false')
-    expect(input?.getAttribute('aria-describedby')).toBe(container.querySelector('.field-note')?.id)
+    expect(input?.hasAttribute('aria-describedby')).toBe(false)
   })
 
   it('names the length failure for a ramp longer than sixty-four characters', () => {
@@ -152,6 +200,7 @@ describe('render mode fields', () => {
     show({ mode: 'ascii' })
     for (const value of ['binary', 'ascii', 'block', 'contour']) {
       const control = radio(value)
+      expect(control.type).toBe('radio')
       expect(control.disabled).toBe(false)
       act(() => control.focus())
       expect(document.activeElement).toBe(control)
@@ -159,26 +208,5 @@ describe('render mode fields', () => {
     const input = rampInput()
     act(() => input?.focus())
     expect(document.activeElement).toBe(input)
-  })
-})
-
-describe('per-option descriptions', () => {
-  it('gives each radio its own description, not the current selection', () => {
-    show({ mode: 'ascii' })
-    const expected: Record<string, string> = {
-      binary: 'Binary 0 / 1 output, split at the threshold.',
-      ascii: 'ASCII uses average sampling. Brighter cells take later ramp characters.',
-      block: 'Block uses average sampling and the Unicode block elements.',
-      contour: studioCopy.renderMode.contour.hint,
-    }
-    const described = new Set<string>()
-    for (const value of ['binary', 'ascii', 'block', 'contour']) {
-      const id = radio(value).getAttribute('aria-describedby') ?? ''
-      expect(id.split(' ')).toHaveLength(1)
-      const element = document.getElementById(id)
-      expect(element?.textContent).toBe(expected[value])
-      described.add(id)
-    }
-    expect(described.size).toBe(4)
   })
 })

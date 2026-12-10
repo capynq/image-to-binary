@@ -5,7 +5,9 @@ import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { countingUrlApi } from './export/exportTestSupport'
+import { studioCopy } from './locales/studioCopy'
 import { createDemoProcessingAdapter } from './processing/demoAdapter'
+import type { MenuAction, MenuState, NativeMenu } from './processing/nativeMenu'
 import type { PreviewKind, ProcessingAdapter } from './processing/types'
 import { createStudioController } from './state/controller'
 import type { StudioController } from './state/controller'
@@ -28,6 +30,7 @@ let releaseQuiet: () => void
 let holdExport: Promise<void> | null
 let releaseExport: () => void
 let failQuiet: boolean
+let failLoud: boolean
 
 function gate(): { readonly promise: Promise<void>; readonly open: () => void } {
   let open: () => void = () => undefined
@@ -39,7 +42,8 @@ function gate(): { readonly promise: Promise<void>; readonly open: () => void } 
 
 /**
  * A demo controller that records every preview and export. Quiet previews can be held or made to fail,
- * exports can be held, and the original preview is served as artwork because the demo adapter has none.
+ * loud previews can be made to fail, exports can be held, and the original preview is served as
+ * artwork because the demo adapter has none.
  */
 function buildController(): StudioController {
   const demo = createDemoProcessingAdapter({ urlApi: countingUrlApi() })
@@ -50,6 +54,7 @@ function buildController(): StudioController {
       previews.push({ kind: kind ?? 'artwork', quiet })
       if (quiet && holdQuiet !== null) await holdQuiet
       if (quiet && failQuiet) throw new Error('The quiet render failed.')
+      if (!quiet && failLoud) throw new Error('The render failed.')
       return demo.preview(
         session,
         source,
@@ -68,10 +73,40 @@ function buildController(): StudioController {
   return createStudioController({ adapter })
 }
 
-function mount(): void {
+/** Records the menu state the studio sends and lets a test choose a menu action. */
+class RecordingMenu implements NativeMenu {
+  readonly states: MenuState[] = []
+  private handler: ((action: MenuAction) => void) | null = null
+
+  setState(state: MenuState): Promise<void> {
+    this.states.push(state)
+    return Promise.resolve()
+  }
+
+  listen(handler: (action: MenuAction) => void): Promise<() => void> {
+    this.handler = handler
+    return Promise.resolve(() => {
+      this.handler = null
+    })
+  }
+
+  emit(action: MenuAction): void {
+    act(() => this.handler?.(action))
+  }
+}
+
+function mount(menu: NativeMenu | null = null): void {
   unmount()
   root = createRoot(container)
-  act(() => root?.render(<App controller={controller} native={null} />))
+  act(() => root?.render(<App controller={controller} native={null} menu={menu} />))
+}
+
+function renderOffer(): HTMLButtonElement | null {
+  return (
+    [...container.querySelectorAll<HTMLButtonElement>('.canvas-toolbar button')].find(
+      (candidate) => candidate.textContent?.trim() === 'Render artwork',
+    ) ?? null
+  )
 }
 
 function unmount(): void {
@@ -154,6 +189,7 @@ beforeEach(async () => {
   holdQuiet = null
   holdExport = null
   failQuiet = false
+  failLoud = false
   releaseQuiet = () => undefined
   releaseExport = () => undefined
 })
@@ -217,7 +253,7 @@ describe('automatic render after edits', () => {
 
   it('shows an accessible Updating badge and dims the stale artwork until the render lands', async () => {
     changeCellSize(9)
-    const region = container.querySelector('[role="status"][aria-live="polite"]')
+    const region = container.querySelector('.canvas-status[role="status"][aria-live="polite"]')
     expect(region?.textContent).toBe('Updating…')
     expect(container.querySelector('.artifact-frame')?.getAttribute('aria-busy')).toBe('true')
     expect(container.querySelector('.artifact-frame')?.classList.contains('is-refreshing')).toBe(
@@ -229,19 +265,23 @@ describe('automatic render after edits', () => {
   })
 
   it('keeps Render and Export enabled while the quiet render runs', async () => {
+    const menu = new RecordingMenu()
+    mount(menu)
     holdQuietRenders()
     changeCellSize(9)
     await advance(AUTO_RENDER_DELAY_MS)
     expect(controller.getSnapshot().artworkUpdating).toBe(true)
-    expect(button('Render artwork').disabled).toBe(false)
+    expect(menu.states.at(-1)?.render).toBe(true)
     expect(button('Export PNG').disabled).toBe(false)
     releaseQuiet()
   })
 
   it('a manual Render flushes at once, cancels the pending render and runs non-quietly', async () => {
+    const menu = new RecordingMenu()
+    mount(menu)
     changeCellSize(9)
     await advance(100)
-    act(() => button('Render artwork').click())
+    menu.emit('render')
     await act(async () => {
       await Promise.resolve()
     })
@@ -328,6 +368,156 @@ describe('automatic render after edits', () => {
     await advance(AUTO_RENDER_DELAY_MS)
     expect(quietPreviews()).toHaveLength(1)
     expect(controller.getSnapshot().previewRevision).toBe(controller.getSnapshot().settingsRevision)
+  })
+})
+
+describe('manual render offer', () => {
+  beforeEach(async () => {
+    controller = buildController()
+    await controller.loadDemo()
+    await controller.preview()
+    previews = []
+    mount()
+    act(() => radio('artwork').click())
+    previews = []
+  })
+
+  it('offers no Render artwork while the artwork is fresh, a render is pending or one runs', async () => {
+    expect(renderOffer()).toBeNull()
+    holdQuietRenders()
+    changeCellSize(9)
+    expect(renderOffer()).toBeNull()
+    await advance(AUTO_RENDER_DELAY_MS)
+    expect(controller.getSnapshot().artworkUpdating).toBe(true)
+    expect(renderOffer()).toBeNull()
+    releaseQuiet()
+    await advance(0)
+    expect(controller.getSnapshot().previewRevision).toBe(controller.getSnapshot().settingsRevision)
+    expect(renderOffer()).toBeNull()
+  })
+
+  it('offers Render artwork after Escape cancels a quiet render, and renders on click', async () => {
+    holdQuietRenders()
+    changeCellSize(9)
+    await advance(AUTO_RENDER_DELAY_MS)
+    pressEscape()
+    releaseQuiet()
+    holdQuiet = null
+    await advance(AUTO_RENDER_DELAY_MS * 2)
+    expect(controller.getSnapshot().status).toBe('cancelled')
+    const offer = renderOffer()
+    expect(offer).not.toBeNull()
+    expect(offer?.disabled).toBe(false)
+    act(() => offer?.click())
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(previews.at(-1)).toEqual({ kind: 'artwork', quiet: false })
+    await advance(0)
+    expect(controller.getSnapshot().previewRevision).toBe(controller.getSnapshot().settingsRevision)
+    expect(renderOffer()).toBeNull()
+  })
+
+  it('offers Render artwork after a failed quiet render, so the artwork is never stuck', async () => {
+    failQuiet = true
+    changeCellSize(9)
+    await advance(AUTO_RENDER_DELAY_MS)
+    expect(controller.getSnapshot().status).toBe('error')
+    expect(renderOffer()?.disabled).toBe(false)
+  })
+
+  it('returns focus to the heading, never the page, after the offer starts a render that succeeds', async () => {
+    failQuiet = true
+    changeCellSize(9)
+    await advance(AUTO_RENDER_DELAY_MS)
+    const offer = renderOffer()
+    act(() => offer?.focus())
+    expect(document.activeElement).toBe(offer)
+    act(() => offer?.click())
+    expect(renderOffer()).toBeNull()
+    await act(async () => {
+      await Promise.resolve()
+    })
+    await advance(0)
+    expect(controller.getSnapshot().status).toBe('ready')
+    expect(renderOffer()).toBeNull()
+    expect(document.activeElement).not.toBe(document.body)
+    expect(document.activeElement).toBe(container.querySelector('.canvas-toolbar h1'))
+  })
+
+  it('returns focus to the offer, never the page, when the render it started fails', async () => {
+    failQuiet = true
+    changeCellSize(9)
+    await advance(AUTO_RENDER_DELAY_MS)
+    failLoud = true
+    const offer = renderOffer()
+    act(() => offer?.focus())
+    act(() => offer?.click())
+    expect(renderOffer()).toBeNull()
+    await act(async () => {
+      await Promise.resolve()
+    })
+    await advance(0)
+    expect(controller.getSnapshot().status).toBe('error')
+    const again = renderOffer()
+    expect(again).not.toBeNull()
+    expect(document.activeElement).not.toBe(document.body)
+    expect(document.activeElement).toBe(again)
+  })
+
+  it('says the preview is updating in the chip text, not only by its pulse', async () => {
+    const chip = () => container.querySelector<HTMLElement>('.canvas-toolbar .status-chip')
+    expect(chip()?.dataset.state).toBe('ready')
+    expect(chip()?.textContent).toBe(studioCopy.status.ready)
+    holdQuietRenders()
+    changeCellSize(9)
+    expect(chip()?.dataset.state).toBe('busy')
+    expect(chip()?.textContent).toBe(studioCopy.status.updating)
+    await advance(AUTO_RENDER_DELAY_MS)
+    expect(controller.getSnapshot().artworkUpdating).toBe(true)
+    expect(controller.getSnapshot().status).toBe('ready')
+    expect(chip()?.textContent).toBe(studioCopy.status.updating)
+    releaseQuiet()
+    await advance(0)
+    expect(chip()?.dataset.state).toBe('ready')
+    expect(chip()?.textContent).toBe(studioCopy.status.ready)
+  })
+
+  it('says the preview is out of date, without the busy pulse, once Escape cancels a pending render', async () => {
+    const chip = () => container.querySelector<HTMLElement>('.canvas-toolbar .status-chip')
+    changeCellSize(9)
+    expect(chip()?.dataset.state).toBe('busy')
+    pressEscape()
+    await advance(AUTO_RENDER_DELAY_MS * 2)
+    expect(renderOffer()).not.toBeNull()
+    expect(chip()?.dataset.state).toBe('stale')
+    expect(chip()?.textContent).toBe(studioCopy.status.stale)
+    act(() => renderOffer()?.click())
+    await act(async () => {
+      await Promise.resolve()
+    })
+    await advance(0)
+    expect(renderOffer()).toBeNull()
+    expect(chip()?.dataset.state).toBe('ready')
+    expect(chip()?.textContent).toBe(studioCopy.status.ready)
+  })
+
+  it('keeps the attention state, not the out-of-date one, after a failed render', async () => {
+    failQuiet = true
+    changeCellSize(9)
+    await advance(AUTO_RENDER_DELAY_MS)
+    expect(renderOffer()).not.toBeNull()
+    const chip = container.querySelector<HTMLElement>('.canvas-toolbar .status-chip')
+    expect(chip?.dataset.state).toBe('attention')
+    expect(chip?.textContent).toBe(studioCopy.status.error)
+  })
+
+  it('keeps the offer disabled while an invalid draft blocks rendering', async () => {
+    failQuiet = true
+    changeCellSize(9)
+    await advance(AUTO_RENDER_DELAY_MS)
+    setRaw(field('background'), '#12')
+    expect(renderOffer()?.disabled).toBe(true)
   })
 })
 

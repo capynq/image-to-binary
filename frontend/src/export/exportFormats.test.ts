@@ -14,17 +14,14 @@ describe('exportFormatChoices', () => {
   })
 })
 
-describe('GIF format words and type', () => {
-  it('labels GIF as an animated export of every frame', () => {
-    expect(EXPORT_FORMAT_WORDS.gif.choice).toBe('Animated GIF')
+describe('format words and type', () => {
+  it('labels each format choice with its short name', () => {
+    expect(EXPORT_FORMATS.map((format) => EXPORT_FORMAT_WORDS[format].choice)).toEqual([
+      'PNG',
+      'Text',
+      'GIF',
+    ])
     expect(EXPORT_FORMAT_WORDS.gif.name).toBe('GIF')
-    expect(EXPORT_FORMAT_WORDS.gif.help).toContain('every frame')
-  })
-
-  it('leaves the local-processing note to the footer instead of repeating it per format', () => {
-    for (const format of EXPORT_FORMATS) {
-      expect(EXPORT_FORMAT_WORDS[format].help).not.toMatch(/device|locally/)
-    }
   })
 
   it('uses the image/gif Blob type', () => {

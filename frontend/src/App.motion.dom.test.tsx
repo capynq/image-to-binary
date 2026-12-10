@@ -110,8 +110,10 @@ afterEach(() => {
 describe('App motion controls', () => {
   it('shows the motion group with the default steadiness for an animated source', async () => {
     await mount(4)
-    const group = inspector().querySelector('fieldset.motion-fields')
-    expect(group?.querySelector('legend')?.textContent).toBe(studioCopy.motion.legend)
+    const group = inspector().querySelector('section.motion-section')
+    const headingId = group?.getAttribute('aria-labelledby') ?? ''
+    expect(document.getElementById(headingId)?.textContent).toBe(studioCopy.motion.legend)
+    expect(group?.contains(slider('steadiness') ?? null)).toBe(true)
     expect(slider('steadiness')?.value).toBe('12')
     expect(slider('smoothing')?.value).toBe('0')
     expect(slider('smoothing')?.getAttribute('aria-valuetext')).toBe('0%')
@@ -120,7 +122,7 @@ describe('App motion controls', () => {
 
   it('links the comparison page in a new tab under the motion controls on the web', async () => {
     await mount(4)
-    const link = inspector().querySelector<HTMLAnchorElement>('.motion-fields a')
+    const link = inspector().querySelector<HTMLAnchorElement>('.motion-section .section-heading a')
     expect(link?.getAttribute('href')).toBe(COMPARE_PAGE_URL)
     expect(link?.target).toBe('_blank')
     expect(link?.rel).toContain('noopener')
@@ -131,13 +133,13 @@ describe('App motion controls', () => {
   it('offers no comparison link inside the desktop shell', async () => {
     vi.stubGlobal('isTauri', true)
     await mount(4)
-    expect(inspector().querySelector('.motion-fields')).not.toBeNull()
-    expect(inspector().querySelector('.motion-fields a')).toBeNull()
+    expect(inspector().querySelector('.motion-section')).not.toBeNull()
+    expect(inspector().querySelector('.motion-section a')).toBeNull()
   })
 
   it('hides the motion group for a still', async () => {
     await mount(1)
-    expect(inspector().querySelector('.motion-fields')).toBeNull()
+    expect(inspector().querySelector('.motion-section')).toBeNull()
     expect(slider('steadiness')).toBeNull()
     expect(slider('smoothing')).toBeNull()
     expect(slider('contrast')).not.toBeNull()
@@ -174,7 +176,10 @@ describe('App motion controls', () => {
     await mount(4)
     act(() => modeRadio('contour').click())
     expect(controller.getSnapshot().settings.mode).toBe('contour')
-    expect(inspector().textContent).toContain(studioCopy.renderMode.contour.hint)
+    expect(modeRadio('contour').checked).toBe(true)
+    expect(modeRadio('contour').closest('label')?.textContent).toContain(
+      studioCopy.renderMode.labels.contour,
+    )
     expect(slider('threshold')).toBeNull()
     await settle(AUTO_RENDER_DELAY_MS + 50)
     expect(fake.artworkSettings.at(-1)).toMatchObject({ mode: 'contour', steadiness: 12 })

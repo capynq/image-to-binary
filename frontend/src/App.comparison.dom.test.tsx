@@ -171,7 +171,7 @@ describe('split view through the page', () => {
     await choose('Split')
     expect(viewRadio('Split').checked).toBe(true)
     expect(divider().getAttribute('aria-valuenow')).toBe('50')
-    expect(container.querySelector('h1')?.textContent).toBe('Split comparison')
+    expect(container.querySelector('h1')?.textContent).toBe(controller.getSnapshot().metadata?.name)
   })
 
   it('offers Split beside Original and Artwork in the view choice', async () => {
@@ -291,11 +291,8 @@ describe('settings change keeps the comparison viewport', () => {
     const splitBefore = divider().getAttribute('aria-valuenow')
     act(() => controller.updateSettings({ ...controller.getSnapshot().settings, invert: true }))
     await flush()
-    const render = [...container.querySelectorAll<HTMLButtonElement>('button')].find(
-      (button) => button.textContent?.trim() === 'Render artwork' && !button.disabled,
-    )
-    expect(render).toBeDefined()
-    act(() => render?.click())
+    expect(menu.states.at(-1)?.render).toBe(true)
+    menu.emit('render')
     await flush()
     expect(container.querySelector('.zoom-readout')?.textContent).toBe(readoutBefore)
     expect(divider().getAttribute('aria-valuenow')).toBe(splitBefore)

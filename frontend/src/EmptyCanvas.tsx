@@ -1,3 +1,5 @@
+import { BRAND_GLYPH } from './brand.constants'
+import { fillTemplate } from './compare/template'
 import { studioCopy } from './locales/studioCopy'
 import { Button } from './ui'
 
@@ -15,7 +17,11 @@ export interface EmptyCanvasProps {
   readonly onRender: () => void
 }
 
-/** The canvas placeholder shown before an image is open or before the artwork is rendered. */
+/**
+ * The canvas placeholder shown before an image is open or before the artwork is rendered. Before
+ * any image is chosen it invites a drop where a fine pointer can drag files, and says that images
+ * stay on this device.
+ */
 export function EmptyCanvas({
   hasSource,
   isBusy,
@@ -28,38 +34,45 @@ export function EmptyCanvas({
   onShowOriginal,
   onRender,
 }: EmptyCanvasProps) {
+  const copy = studioCopy.canvas
   return (
     <div className="empty-canvas">
       <span className="empty-glyph" aria-hidden="true">
-        ▦
+        {BRAND_GLYPH}
       </span>
       <p>
-        {!hasSource
-          ? studioCopy.canvas.emptyPrompt
-          : isBusy
-            ? `Preparing the ${viewName}…`
-            : rendering && !isOriginal
-              ? 'Rendering artwork…'
-              : `The ${viewName} has not been rendered yet. Changes render automatically.`}
+        {!hasSource ? (
+          <>
+            <span className="pointer-fine-only">{copy.emptyPromptPointer}</span>
+            <span className="pointer-coarse-only">{copy.emptyPrompt}</span>
+          </>
+        ) : isBusy ? (
+          fillTemplate(copy.preparing, { view: viewName })
+        ) : rendering && !isOriginal ? (
+          copy.renderingArtwork
+        ) : (
+          fillTemplate(copy.notRendered, { view: viewName })
+        )}
       </p>
       {!hasSource && (
         <div className="empty-actions">
           <Button variant="primary" onClick={onOpen}>
-            Open image
+            {studioCopy.header.open}
           </Button>
           <Button variant="secondary" onClick={onLoadDemo}>
-            Load demo
+            {studioCopy.header.loadDemo}
           </Button>
         </div>
       )}
+      {!hasSource && <p className="empty-note">{copy.localNote}</p>}
       {hasSource && !isBusy && isOriginal && (
         <Button variant="secondary" onClick={onShowOriginal}>
-          Show original
+          {copy.showOriginal}
         </Button>
       )}
       {hasSource && !isBusy && !isOriginal && (
         <Button variant="secondary" disabled={!renderEnabled} onClick={onRender}>
-          Render artwork
+          {copy.render}
         </Button>
       )}
     </div>

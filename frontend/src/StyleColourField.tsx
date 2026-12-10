@@ -1,3 +1,4 @@
+import { fillTemplate } from './compare/template'
 import { colourProblem } from './colourDraft'
 import { studioCopy } from './locales/studioCopy'
 import type { ColourRole } from './processing/protocol'
@@ -7,10 +8,6 @@ export interface StyleColourFieldProps {
   readonly role: ColourRole
   readonly accepted: string
   readonly draft: string
-  /** A visible note under the field, or `null`. */
-  readonly note?: string | null
-  /** Ids of notes outside the field that describe its hex input. */
-  readonly describedBy?: string | undefined
   readonly onColourChange: (role: ColourRole, value: string) => void
   readonly onColourDraftChange: (role: ColourRole, draft: string) => void
 }
@@ -20,22 +17,21 @@ export function StyleColourField({
   role,
   accepted,
   draft,
-  note = null,
-  describedBy,
   onColourChange,
   onColourDraftChange,
 }: StyleColourFieldProps) {
+  const copy = studioCopy.colour
   const problem = colourProblem(draft, role)
   return (
     <ColourField
-      label={studioCopy.colour[role]}
+      label={copy[role]}
+      hexLabel={fillTemplate(copy.hex, { label: copy[role] })}
       pickerName={`${role}Picker`}
       hexName={role}
       accepted={accepted}
       draft={draft}
-      error={problem === null ? null : `Not applied: ${problem}.`}
-      note={note}
-      describedBy={describedBy}
+      error={problem === null ? null : fillTemplate(studioCopy.notApplied, { problem })}
+      placeholder={copy.placeholder}
       onPick={(value) => onColourChange(role, value)}
       onDraftChange={(next) => {
         onColourDraftChange(role, next)

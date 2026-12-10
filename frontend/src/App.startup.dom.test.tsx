@@ -288,6 +288,22 @@ describe('startup placeholder', () => {
     expect(buttonNamed('Open image')?.disabled).toBe(false)
   })
 
+  it('keeps the toolbar status chip busy for as long as the placeholder renders', async () => {
+    const artwork = deferred()
+    holdArtwork = artwork.promise
+    mount()
+    await settle()
+    const chip = () => container.querySelector<HTMLElement>('.status-chip')
+    expect(chip()?.dataset.state).toBe('busy')
+    expect(chip()?.textContent).toBe('Rendering preview')
+    artwork.release()
+    await settle()
+    await settle(STARTUP_PREVIEW_FADE_MS)
+    expect(placeholder()).toBeNull()
+    expect(chip()?.dataset.state).toBe('ready')
+    expect(chip()?.textContent).toBe('Preview ready')
+  })
+
   it('stays up, without the busy row or a render button, until the artwork is ready', async () => {
     const artwork = deferred()
     holdArtwork = artwork.promise

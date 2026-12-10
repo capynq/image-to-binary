@@ -113,11 +113,32 @@ describe('static first-paint skeletons', () => {
 
   it('studio: draws the copy the empty studio mounts with', () => {
     const text = visibleText(between(PAGES[0].html, '<div id="root">', '<script type="module"'))
-    expect(text).toContain(en.studio.header.compareLink)
-    expect(text).toContain(en.studio.canvas.heading.empty)
-    expect(text).toContain(en.studio.canvas.caption.pointer)
-    expect(text).toContain(en.studio.canvas.caption.touch)
+    const { header, canvas, inspector } = en.studio
+    for (const copy of [header.compareLink, header.open, header.loadDemo, header.reset]) {
+      expect(text).toContain(copy)
+    }
+    expect(text).toContain(canvas.emptyHeading)
+    for (const section of [inspector.sections.style, inspector.sections.size]) {
+      expect(text).toContain(section)
+    }
+    expect(text).toContain(inspector.sections.colour)
+    expect(text).toContain(inspector.sections.export)
+    for (const label of Object.values(en.studio.renderMode.labels)) expect(text).toContain(label)
     expect(text).not.toContain('Artifact workspace')
+    expect(text).not.toContain(canvas.localNote)
+  })
+
+  it('studio: switches to one column at the same width as the stylesheet, with no footer', () => {
+    const style = between(PAGES[0].html, '<style>', '</style>')
+    const root = between(PAGES[0].html, '<div id="root">', '<script type="module"')
+    for (const source of [style, PAGES[0].css]) {
+      expect(source).toContain('@media (max-width: 859px)')
+      expect(source).toContain('@media (max-width: 599px)')
+      expect(source).not.toContain('@media (max-width: 1199px)')
+    }
+    expect(root).not.toContain('boot-footer')
+    expect(style).toMatch(/\.boot \{[^}]*grid-template-rows: auto minmax\(0, 1fr\);/)
+    expect(PAGES[0].css).toMatch(/\.app-shell \{[^}]*grid-template-rows: auto minmax\(0, 1fr\);/)
   })
 
   it('comparison: draws the hero instruction the page mounts with', () => {

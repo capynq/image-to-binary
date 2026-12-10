@@ -60,13 +60,15 @@ function setValue(element: HTMLInputElement, value: string): void {
 }
 
 describe('motion fields', () => {
-  it('groups both sliders in a native fieldset named by its visible legend', () => {
+  it('groups both sliders in a section named by its visible Motion heading', () => {
     show()
-    const fieldset = container.querySelector('fieldset.motion-fields')
-    expect(fieldset?.querySelector('legend')?.textContent).toBe(studioCopy.motion.legend)
+    const section = container.querySelector('section.motion-section')
+    const heading = document.getElementById(section?.getAttribute('aria-labelledby') ?? '')
+    expect(heading?.tagName).toBe('H2')
+    expect(heading?.textContent).toBe(studioCopy.motion.legend)
     expect(studioCopy.motion.legend).toBe('Motion')
-    expect(fieldset?.contains(slider('steadiness'))).toBe(true)
-    expect(fieldset?.contains(slider('smoothing'))).toBe(true)
+    expect(section?.contains(slider('steadiness'))).toBe(true)
+    expect(section?.contains(slider('smoothing'))).toBe(true)
   })
 
   it('bounds steadiness to the engine range in steps of one and shows its value', () => {
@@ -96,22 +98,12 @@ describe('motion fields', () => {
     expect(container.querySelector(`output[for="${range.id}"]`)?.textContent).toBe('40%')
   })
 
-  it('describes each slider with its own visible hint', () => {
+  it('describes no slider with a hint paragraph', () => {
     show()
-    const hints = new Set<string>()
-    for (const [name, hint] of [
-      ['steadiness', studioCopy.motion.steadiness.hint],
-      ['smoothing', studioCopy.motion.smoothing.hint],
-    ] as const) {
-      const ids = slider(name).getAttribute('aria-describedby')?.split(' ') ?? []
-      expect(ids).toHaveLength(1)
-      const note = document.getElementById(ids[0] ?? '')
-      expect(note?.textContent).toBe(hint)
-      expect(note?.classList).toContain('field-note')
-      expect(note?.classList).not.toContain('visually-hidden')
-      hints.add(ids[0] ?? '')
+    for (const name of ['steadiness', 'smoothing']) {
+      expect(slider(name).hasAttribute('aria-describedby')).toBe(false)
     }
-    expect(hints.size).toBe(2)
+    expect(container.querySelector('p')).toBeNull()
   })
 
   it('keeps the label names fixed while the values change', () => {
@@ -149,11 +141,16 @@ describe('motion fields: comparison link', () => {
     expect(container.querySelector('a')).toBeNull()
   })
 
-  it('links the comparison page in a new tab, inside the motion group', () => {
+  it('links the comparison page in a new tab from the motion heading row, shown as ↗ alone', () => {
     show({ compareHref: '/compare.html' })
-    const link = container.querySelector<HTMLAnchorElement>('fieldset.motion-fields a')
+    const link = container.querySelector<HTMLAnchorElement>('.motion-section .section-heading a')
     expect(link?.getAttribute('href')).toBe('/compare.html')
     expect(link?.target).toBe('_blank')
     expect(link?.textContent).toBe(`${studioCopy.motion.compareLink}↗ ${studioCopy.newTab}`)
+    expect(link?.hasAttribute('title')).toBe(false)
+    const visible = [...(link?.childNodes ?? [])].filter(
+      (node) => !(node instanceof HTMLElement && node.classList.contains('visually-hidden')),
+    )
+    expect(visible.map((node) => node.textContent).join('')).toBe('↗')
   })
 })

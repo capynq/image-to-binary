@@ -218,7 +218,12 @@ describe('ExportPanel format choice', () => {
     expect(values()).toEqual(['png', 'text', 'gif'])
     expect(formatRadio('gif').checked).toBe(true)
     expect(control('Export GIF')).toBeTruthy()
-    expect(container.textContent).toContain('GIF encodes every frame')
+    expect(
+      [...container.querySelectorAll('.format-options .choice-label')].map(
+        (label) => label.textContent,
+      ),
+    ).toEqual(['PNG', 'Text', 'GIF'])
+    expect(container.querySelector('.format-options')?.classList).toContain('segmented-columns-3')
   })
 
   it('reports the chosen format and names the export button for it', () => {
@@ -229,7 +234,16 @@ describe('ExportPanel format choice', () => {
     show({ format: 'text', onFormatChange: noop })
     expect(control('Export text')).toBeTruthy()
     expect(formatRadio('text').checked).toBe(true)
-    expect(container.textContent).toContain('Text uses the same grid and settings as PNG')
+    expect(container.querySelector('.format-options')?.classList).toContain('segmented-columns-2')
+  })
+
+  it('keeps the panel compact: a visually hidden Format legend and no per-format help line', () => {
+    show({ format: 'text', onFormatChange: noop })
+    expect(container.querySelector('legend')?.classList).toContain('visually-hidden')
+    const help = [...container.querySelectorAll('.section-help')].filter(
+      (paragraph) => !paragraph.classList.contains('export-status'),
+    )
+    expect(help).toEqual([])
   })
 
   it('hides the format choice while an export runs or prepares', () => {

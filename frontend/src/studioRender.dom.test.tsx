@@ -7,6 +7,7 @@ import App from './App'
 import { exportFilename } from './export/downloadName'
 import { countingUrlApi } from './export/exportTestSupport'
 import { createDemoProcessingAdapter } from './processing/demoAdapter'
+import type { MenuState, NativeMenu } from './processing/nativeMenu'
 import { studioCopy } from './locales/studioCopy'
 import { DEFAULT_BACKGROUND, DEFAULT_FOREGROUND, DEFAULT_RAMP } from './processing/protocol'
 import { createStudioController } from './state/controller'
@@ -19,6 +20,22 @@ let container: HTMLDivElement
 let root: Root | null = null
 let controller: StudioController
 let exportRequests: Array<Parameters<ProcessingAdapter['export']>>
+let menuStates: MenuState[]
+
+/** Records the enabled state the studio sends to the menu bar; its `render` flag is the render gate. */
+const recordingMenu: NativeMenu = {
+  setState: (state) => {
+    menuStates.push(state)
+    return Promise.resolve()
+  },
+  listen: () => Promise.resolve(() => undefined),
+}
+
+function renderGateOpen(): boolean {
+  const state = menuStates.at(-1)
+  if (state === undefined) throw new Error('no menu state was sent')
+  return state.render
+}
 
 beforeEach(async () => {
   window.localStorage.setItem('image-to-binary-theme', 'dark')
@@ -26,6 +43,7 @@ beforeEach(async () => {
   document.body.append(container)
   const demo = createDemoProcessingAdapter({ urlApi: countingUrlApi() })
   exportRequests = []
+  menuStates = []
   controller = createStudioController({
     adapter: {
       ...demo,
@@ -37,7 +55,7 @@ beforeEach(async () => {
   })
   await controller.loadDemo()
   root = createRoot(container)
-  act(() => root?.render(<App controller={controller} native={null} />))
+  act(() => root?.render(<App controller={controller} native={null} menu={recordingMenu} />))
 })
 
 afterEach(() => {
@@ -114,20 +132,27 @@ describe('studio render modes', () => {
     act(() => radio('binary').click())
     expect(container.querySelector<HTMLInputElement>('input#threshold')?.value).toBe('90')
     expect(container.querySelector('input#threshold')?.hasAttribute('disabled')).toBe(false)
-    const notes = [...container.querySelectorAll('.inspector .field-note')].map(
-      (note) => note.textContent ?? '',
-    )
-    expect(notes.filter((note) => note.includes('threshold'))).toHaveLength(1)
+    expect(container.querySelectorAll('.inspector label[for="threshold"]')).toHaveLength(1)
+    expect(container.querySelector('.inspector .field-note')).toBeNull()
   })
 
-  it('says what font size does in block mode, where it draws no characters', () => {
+  it('places the threshold in the Style group, directly after the mode tiles', () => {
+    const tiles = container.querySelector('.inspector .mode-tile-choice')
+    const threshold = container.querySelector('.inspector .range-heading')
+    expect(tiles?.closest('section')).toBe(threshold?.closest('section'))
+    expect(tiles?.nextElementSibling).toBe(threshold)
+    const heading = document.getElementById(
+      tiles?.closest('section')?.getAttribute('aria-labelledby') ?? '',
+    )
+    expect(heading?.textContent).toBe(studioCopy.inspector.sections.style)
+  })
+
+  it('keeps the font size enabled and free of notes in block mode', () => {
     const fontSize = container.querySelector<HTMLInputElement>('input#font-size')
-    expect(fontSize?.hasAttribute('aria-describedby')).toBe(false)
-    expect(container.textContent).not.toContain(studioCopy.fontSize.blockHint)
     act(() => radio('block').click())
-    const note = document.getElementById(fontSize?.getAttribute('aria-describedby') ?? '')
-    expect(note?.textContent).toBe(studioCopy.fontSize.blockHint)
     expect(fontSize?.disabled).toBe(false)
+    expect(fontSize?.hasAttribute('aria-describedby')).toBe(false)
+    expect(container.querySelector('.inspector .field-note')).toBeNull()
   })
 
   it('applies a valid custom ramp to the settings', () => {
@@ -161,11 +186,11 @@ describe('studio render modes', () => {
   it('blocks a new render and PNG export while the ramp is invalid', () => {
     act(() => radio('ascii').click())
     typeInto(rampInput(), '')
-    expect(button('Render artwork').disabled).toBe(true)
+    expect(renderGateOpen()).toBe(false)
     expect(button('Export PNG').disabled).toBe(true)
     expect(container.textContent).toContain('Fix the ramp to enable PNG export.')
     typeInto(rampInput(), '#')
-    expect(button('Render artwork').disabled).toBe(false)
+    expect(renderGateOpen()).toBe(true)
   })
 
   it('keeps the chosen ramp when the mode moves away from ASCII and back', () => {
@@ -233,7 +258,7 @@ describe('studio render colour gates and style requests', () => {
     const before = controller.getSnapshot()
     const update = vi.spyOn(controller, 'updateSettings')
     setRaw(field('background'), '#12')
-    expect(button('Render artwork').disabled).toBe(true)
+    expect(renderGateOpen()).toBe(false)
     expect(button('Export PNG').disabled).toBe(true)
     expect(container.textContent).toContain('Fix the colour to enable PNG export.')
     const tab = viewOption('Artwork')
@@ -252,14 +277,14 @@ describe('studio render colour gates and style requests', () => {
 
   it('recovers from an invalid colour draft by picking the accepted colour', () => {
     setRaw(field('background'), '#12')
-    expect(button('Render artwork').disabled).toBe(true)
+    expect(renderGateOpen()).toBe(false)
     const picker = field('backgroundPicker')
     act(() => {
       picker.click()
     })
     expect(field('background').value).toBe(DEFAULT_BACKGROUND)
     expect(field('background').getAttribute('aria-invalid')).toBe('false')
-    expect(button('Render artwork').disabled).toBe(false)
+    expect(renderGateOpen()).toBe(true)
     expect(button('Export PNG').disabled).toBe(false)
     expect(viewOption('Artwork').disabled).toBe(false)
   })
@@ -267,33 +292,33 @@ describe('studio render colour gates and style requests', () => {
   it('applies a valid typed colour and lifts the gate', () => {
     setRaw(field('foreground'), '#ffffff')
     expect(controller.getSnapshot().settings.foreground).toBe('#ffffff')
-    expect(button('Render artwork').disabled).toBe(false)
+    expect(renderGateOpen()).toBe(true)
     expect(button('Export PNG').disabled).toBe(false)
     expect(viewOption('Artwork').disabled).toBe(false)
   })
 
   it('hides the foreground in source colour and never lets its stored draft block the artwork', () => {
     setRaw(field('foreground'), 'green')
-    expect(button('Render artwork').disabled).toBe(true)
+    expect(renderGateOpen()).toBe(false)
     act(() => radio('source').click())
     expect(container.querySelector('input[name="foreground"]')).toBeNull()
     expect(container.querySelector('input[name="foregroundPicker"]')).toBeNull()
     expect(field('background').value).toBe(DEFAULT_BACKGROUND)
-    expect(button('Render artwork').disabled).toBe(false)
+    expect(renderGateOpen()).toBe(true)
     expect(button('Export PNG').disabled).toBe(false)
     expect(viewOption('Artwork').disabled).toBe(false)
     expect(container.textContent).not.toContain('Fix the colour')
     act(() => radio('monochrome').click())
     expect(field('foreground').value).toBe('green')
     expect(field('foreground').getAttribute('aria-invalid')).toBe('true')
-    expect(button('Render artwork').disabled).toBe(true)
+    expect(renderGateOpen()).toBe(false)
     expect(controller.getSnapshot().settings.foreground).toBe(DEFAULT_FOREGROUND)
   })
 
   it('still blocks on an invalid background in source colour, which uses it', () => {
     act(() => radio('source').click())
     setRaw(field('background'), '#12')
-    expect(button('Render artwork').disabled).toBe(true)
+    expect(renderGateOpen()).toBe(false)
     expect(container.textContent).toContain('Fix the colour to enable PNG export.')
   })
 

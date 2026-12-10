@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import App from './App'
+import { studioCopy } from './locales/studioCopy'
 import { createDemoProcessingAdapter } from './processing/demoAdapter'
 import { createStudioController } from './state/controller'
 import type { StudioController } from './state/controller'
@@ -35,36 +36,58 @@ afterEach(() => {
   window.localStorage.removeItem('image-to-binary-theme')
 })
 
-function toggle(): HTMLButtonElement {
-  const found = container.querySelector<HTMLButtonElement>('.inspector-toggle')
-  if (found === null) throw new Error('inspector toggle is missing')
+function inspector(): HTMLElement {
+  const found = container.querySelector<HTMLElement>('aside.inspector')
+  if (found === null) throw new Error('inspector is missing')
   return found
 }
 
 describe('App adaptive layout hooks', () => {
-  it('exposes the inspector toggle with aria-expanded and a controlled panel', () => {
-    expect(toggle().getAttribute('aria-expanded')).toBe('true')
-    const panelId = toggle().getAttribute('aria-controls')
-    expect(panelId).toBe('inspector-panel')
-    expect(container.querySelector(`#${panelId}`)).not.toBeNull()
+  it('scrolls the settings above a separate export dock inside one labelled inspector', () => {
+    expect(inspector().getAttribute('aria-label')).toBe(studioCopy.inspector.label)
+    expect(container.querySelector('.inspector-toggle')).toBeNull()
+    const panel = inspector().querySelector('.inspector-scroll')
+    expect(panel).not.toBeNull()
+    expect(inspector().firstElementChild).toBe(panel)
+    const dock = inspector().querySelector('.inspector-dock')
+    expect(dock?.querySelector('.export-section')).not.toBeNull()
+    expect(panel?.querySelector('.export-section')).toBeNull()
+    expect(inspector().lastElementChild).toBe(dock)
   })
 
-  it('collapses and expands the inspector without unmounting its content', () => {
-    const panel = container.querySelector('#inspector-panel')
-    act(() => toggle().click())
-    expect(toggle().getAttribute('aria-expanded')).toBe('false')
-    expect(container.querySelector('.inspector')?.classList.contains('is-closed')).toBe(true)
-    expect(container.querySelector('#inspector-panel')).toBe(panel)
-    act(() => toggle().click())
-    expect(toggle().getAttribute('aria-expanded')).toBe('true')
-    expect(container.querySelector('.inspector')?.classList.contains('is-closed')).toBe(false)
+  it('groups the settings under short headings, without explanatory notes', () => {
+    const headings = [...inspector().querySelectorAll('.inspector-scroll section h2')].map(
+      (heading) => heading.textContent,
+    )
+    const sections = studioCopy.inspector.sections
+    expect(headings).toEqual([sections.style, sections.size, sections.colour])
+    expect(inspector().querySelector('.field-note')).toBeNull()
+    expect(inspector().textContent).not.toContain('Updates automatically')
+    expect(inspector().querySelector('button')?.textContent).not.toBe('Render artwork')
   })
 
-  it('keeps the inspector-open state and the canvas across a re-render, as a resize does', () => {
-    act(() => toggle().click())
+  it('keeps the metadata rows inside a Details disclosure that starts closed', () => {
+    const details = inspector().querySelector<HTMLDetailsElement>('details.details-section')
+    expect(details).not.toBeNull()
+    expect(details?.open).toBe(false)
+    expect(details?.querySelector('summary')?.textContent).toBe(
+      studioCopy.inspector.sections.details,
+    )
+    const list = details?.querySelector('.metadata-list')
+    expect(list?.textContent).toContain(studioCopy.metadata.filename)
+    expect(list?.textContent).toContain(studioCopy.metadata.sources.demo)
+    expect(list?.textContent).toMatch(/\d+ × \d+ px/)
+  })
+
+  it('drops the Details disclosure and its list once nothing is open', () => {
+    act(() => controller.reset())
+    expect(inspector().querySelector('details')).toBeNull()
+    expect(container.querySelector('.metadata-list')).toBeNull()
+  })
+
+  it('keeps the canvas across a re-render, as a resize does', () => {
     const canvas = container.querySelector('.comparison-canvas')
     act(() => root?.render(<App controller={controller} native={null} />))
-    expect(toggle().getAttribute('aria-expanded')).toBe('false')
     expect(container.querySelector('.comparison-canvas')).toBe(canvas)
   })
 

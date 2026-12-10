@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import type { ReactNode } from 'react'
 
 export interface SegmentedOption<T extends string> {
   readonly value: T
@@ -6,12 +7,20 @@ export interface SegmentedOption<T extends string> {
   /** Linked to the option's radio with `aria-describedby`; visible help belongs to the caller. */
   readonly description?: string | undefined
   readonly disabled?: boolean
+  /** Decorative picture drawn inside the option; hidden from assistive technology, which reads `label`. */
+  readonly visual?: ReactNode
+  /** Tooltip on the option, for options whose label is hidden visually. */
+  readonly title?: string | undefined
 }
 
 export interface SegmentedChoiceProps<T extends string> {
+  /**
+   * The group's accessible name. It is hidden visually: every studio group sits under a visible
+   * heading or names itself through its options.
+   */
   readonly legend: string
-  /** Hides the legend visually while keeping it as the group's accessible name. */
-  readonly legendHidden?: boolean
+  /** Hides every option label visually; each radio keeps its label as its accessible name. */
+  readonly labelsHidden?: boolean
   readonly options: readonly SegmentedOption<T>[]
   readonly value: T
   readonly onChange: (value: T) => void
@@ -24,11 +33,12 @@ export interface SegmentedChoiceProps<T extends string> {
 /**
  * A native radio group inside a fieldset. The selected option carries two non-colour cues: a
  * check mark drawn from `data-state="selected"` and a heavier border, so the choice is never
- * conveyed by colour alone. Arrow keys move the choice because the inputs are native radios.
+ * conveyed by colour alone. Arrow keys move the choice because the inputs are native radios. An
+ * option's `visual` is decoration only: the radio's accessible name is always its `label`.
  */
 export function SegmentedChoice<T extends string>({
   legend,
-  legendHidden = false,
+  labelsHidden = false,
   options,
   value,
   onChange,
@@ -39,13 +49,14 @@ export function SegmentedChoice<T extends string>({
   const groupName = useId()
   return (
     <fieldset className={`mode-fieldset segmented-choice ${className ?? ''}`.trim()}>
-      <legend className={legendHidden ? 'visually-hidden' : 'field-label-legend'}>{legend}</legend>
+      <legend className="visually-hidden">{legend}</legend>
       <div className={`mode-options segmented-columns-${columns} ${optionsClassName ?? ''}`.trim()}>
         {options.map((option, index) => {
           const selected = option.value === value
           return (
             <label
               key={option.value}
+              title={option.title}
               className={`mode-option ${selected ? 'is-selected' : ''} ${option.disabled === true ? 'is-disabled' : ''}`.trim()}
             >
               <input
@@ -59,7 +70,14 @@ export function SegmentedChoice<T extends string>({
                 }
                 onChange={() => onChange(option.value)}
               />
-              <span>{option.label}</span>
+              {option.visual !== undefined && (
+                <span className="choice-visual" aria-hidden="true">
+                  {option.visual}
+                </span>
+              )}
+              <span className={labelsHidden ? 'visually-hidden' : 'choice-label'}>
+                {option.label}
+              </span>
               <span
                 className="choice-cue"
                 aria-hidden="true"

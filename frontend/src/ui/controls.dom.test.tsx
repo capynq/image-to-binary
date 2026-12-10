@@ -106,16 +106,8 @@ describe('SegmentedChoice', () => {
     { value: 'c', label: 'Gamma', disabled: true },
   ] as const
 
-  function show(value: 'a' | 'b' | 'c', onChange = vi.fn(), legendHidden = false) {
-    mount(
-      <SegmentedChoice
-        legend="Pick one"
-        legendHidden={legendHidden}
-        options={options}
-        value={value}
-        onChange={onChange}
-      />,
-    )
+  function show(value: 'a' | 'b' | 'c', onChange = vi.fn()) {
+    mount(<SegmentedChoice legend="Pick one" options={options} value={value} onChange={onChange} />)
     return onChange
   }
 
@@ -179,10 +171,67 @@ describe('SegmentedChoice', () => {
     expect(radio('c').hasAttribute('aria-describedby')).toBe(false)
   })
 
-  it('hides a visually hidden legend without removing it from the group', () => {
-    show('a', vi.fn(), true)
+  it('hides the legend visually without removing it from the group', () => {
+    show('a')
     expect(container.querySelector('legend')?.className).toBe('visually-hidden')
     expect(container.querySelector('legend')?.textContent).toBe('Pick one')
+  })
+
+  it('draws an option visual as hidden decoration and keeps the label as the name', () => {
+    mount(
+      <SegmentedChoice
+        legend="Pick one"
+        options={[
+          { value: 'a', label: 'Alpha', visual: <span className="picture">AAA</span> },
+          { value: 'b', label: 'Beta' },
+        ]}
+        value="a"
+        onChange={vi.fn()}
+      />,
+    )
+    const visual = radio('a').closest('label')?.querySelector('.choice-visual')
+    expect(visual?.getAttribute('aria-hidden')).toBe('true')
+    expect(visual?.querySelector('.picture')?.textContent).toBe('AAA')
+    expect(radio('a').closest('label')?.querySelector('.choice-label')?.textContent).toBe('Alpha')
+    expect(radio('b').closest('label')?.querySelector('.choice-visual')).toBeNull()
+    expect(radio('a').closest('label')?.hasAttribute('title')).toBe(false)
+  })
+
+  it('puts an option title on its label as a tooltip, leaving the name to the label text', () => {
+    mount(
+      <SegmentedChoice
+        legend="Pick one"
+        labelsHidden
+        options={[{ value: 'a', label: 'Alpha', title: 'Alpha', visual: <svg /> }]}
+        value="a"
+        onChange={vi.fn()}
+      />,
+    )
+    expect(radio('a').closest('label')?.getAttribute('title')).toBe('Alpha')
+    expect(radio('a').hasAttribute('title')).toBe(false)
+  })
+
+  it('can hide every option label visually while each radio keeps it as its name', () => {
+    mount(
+      <SegmentedChoice
+        legend="Pick one"
+        labelsHidden
+        options={[
+          { value: 'a', label: 'Alpha', visual: <svg /> },
+          { value: 'b', label: 'Beta', visual: <svg /> },
+        ]}
+        value="b"
+        onChange={vi.fn()}
+      />,
+    )
+    for (const [value, label] of [
+      ['a', 'Alpha'],
+      ['b', 'Beta'],
+    ] as const) {
+      const hidden = radio(value).closest('label')?.querySelector('.visually-hidden')
+      expect(hidden?.textContent).toBe(label)
+    }
+    expect(container.querySelector('.choice-label')).toBeNull()
   })
 })
 
@@ -380,11 +429,13 @@ describe('ColourField', () => {
     mount(
       <ColourField
         label="Foreground colour"
+        hexLabel="Foreground colour hex"
         pickerName="foregroundPicker"
         hexName="foreground"
         accepted="#00ff00"
         draft="#00ff0"
         error={error}
+        placeholder="#RRGGBB"
         {...handlers}
       />,
     )
@@ -405,29 +456,18 @@ describe('ColourField', () => {
     )
   })
 
-  it('describes the hex field by its own note first, then by shared notes, then by the error', () => {
-    mount(
-      <>
-        <p id="shared-format">Shared format</p>
-        <ColourField
-          label="Background colour"
-          pickerName="backgroundPicker"
-          hexName="background"
-          accepted="#000000"
-          draft="#00"
-          error="Not applied."
-          note="Own note"
-          describedBy="shared-format"
-          onPick={vi.fn()}
-          onDraftChange={vi.fn()}
-        />
-      </>,
-    )
-    const hex = container.querySelector<HTMLInputElement>('input[name="background"]')
-    expect(describedText(hex as HTMLInputElement)).toBe('Own note | Shared format | Not applied.')
+  it('keeps the picker, the hex field and the error in one row, with the hex label hidden', () => {
+    show('Not applied.')
+    const row = container.querySelector('.colour-field')
+    const hex = container.querySelector<HTMLInputElement>('input[name="foreground"]')
+    expect(row?.contains(container.querySelector('input[type="color"]'))).toBe(true)
+    expect(row?.contains(hex)).toBe(true)
+    expect(row?.querySelector('.field-error')?.textContent).toBe('Not applied.')
+    expect(container.querySelector(`label[for="${hex?.id}"]`)?.className).toBe('visually-hidden')
+    expect(hex?.placeholder).toBe('#RRGGBB')
   })
 
-  it('renders no note of its own unless one is given', () => {
+  it('renders no note and describes the hex field by nothing while it is valid', () => {
     show(null)
     const hex = container.querySelector<HTMLInputElement>('input[name="foreground"]')
     expect(container.querySelector('.colour-field .field-note')).toBeNull()

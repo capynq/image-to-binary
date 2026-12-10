@@ -2,14 +2,12 @@ import { studioCopy } from '../locales/studioCopy'
 import type { ExportFormat } from '../processing/types'
 
 export interface ExportFormatWords {
-  /** Label of the format choice control. */
+  /** Short label of the format choice control. */
   readonly choice: string
   /** Name used mid-sentence in status and button text. */
   readonly name: string
   /** Name used at the start of a sentence. */
   readonly lead: string
-  /** Help text of the export section while this format is chosen. */
-  readonly help: string
 }
 
 /** Formats in the order the choice control lists them. */

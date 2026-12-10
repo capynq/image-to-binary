@@ -3053,6 +3053,63 @@ open image. Root and desktop Rust checks, typecheck, format, 1107 frontend
 tests and the build pass; skeleton offsets stay at 0 px for the studio and
 under 1 px for the comparison page. The desktop smoke is checked in CI only.
 
+### 10.10 Reuse rendered artwork
+
+Goal: returning to settings already rendered for the open image shows that
+artwork at once instead of rendering it again.
+
+Acceptance checks: typecheck, format, tests and build pass; every settings
+field changes the cache key; no object URL leaks or is revoked while shown.
+
+Proposed commit title: `feat: show already rendered artwork instantly from a cache`
+
+Completion checklist:
+
+- [x] The controller keeps a bounded LRU of complete artwork previews.
+- [x] A settings change to a cached key commits it with no adapter call.
+- [x] Import, demo load and reset clear the cache; cancel keeps it.
+
+Validation: the key is the per-import source token, the preview kind and the
+full `previewParametersOf(settings)`, so a cached preview never disagrees with
+export, which still renders from settings. The cache holds at most 160 MiB of
+encoded frames and 12 entries; the shown artwork is never evicted, and released
+artwork goes through the controller's deferred discard path. `PreviewArtifact`
+gained `byteLength`, filled by every adapter. A per-field perturbation test, an
+A to B to A test with no adapter call, eviction tests and a leak test that
+counts created and revoked URLs pass; an independent review found no defects.
+An export cache was left out: it would change the export focus and announcement
+contract.
+
+### 10.11 Regroup the studio around the canvas
+
+Goal: fill the window with no dead space, drop explanatory text, show what each
+render mode produces, and group the controls by purpose.
+
+Acceptance checks: in the two-column layout the document is exactly the window
+height with an animated source loaded and the sidebar scrolled either way; the
+first-paint skeleton stays within 2 px of the mounted app; typecheck, format,
+tests and build pass; the desktop smoke selectors are kept.
+
+Proposed commit title: `feat: regroup the studio around the canvas`
+
+Completion checklist:
+
+- [x] Scroll containers contain their visually hidden descendants.
+- [x] One-row header; no footer; slim canvas toolbar with a status chip.
+- [x] Mode tiles show the engine's own text output for each mode.
+- [x] Sidebar groups Style, Size, Colour, Motion and Details above a pinned Export dock.
+- [x] Render artwork appears only while the artwork is stale.
+
+Validation: the empty band came from absolutely positioned visually hidden
+elements escaping the scrolling inspector, which stretched the document to
+1348 px in a 1000 px window; scroll containers are now positioned and the shell
+clips. The document equals the window height at 1440 x 1000, 1425 x 820,
+900 x 800 and 1280 x 600, and the stacked layout below 860 px ends at its
+content. The mode samples are 20 x 8 rows of the engine's text output for a
+shaded sphere. Skeleton offsets are at most 1 px at 1280 x 800, 1024 x 768,
+800 x 600 and 375 x 812. The desktop smoke renders on demand through the
+`view.render` menu action instead of the now conditional button.
+
 ## Subphase 0.1 validation record
 
 - Inspected `main.py`, `image_processor.py`, and `.gitignore`.

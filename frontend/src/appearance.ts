@@ -2,6 +2,9 @@ export type Theme = 'dark' | 'light'
 /** The appearance the user chose; `system` follows the operating system and is stored explicitly. */
 export type ThemeChoice = 'system' | Theme
 
+/** Appearance choices in the order the switch lists them. */
+export const THEME_CHOICES: readonly ThemeChoice[] = ['system', 'light', 'dark']
+
 export const THEME_CHOICE_KEY = 'image-to-binary-theme-choice'
 export const LIGHT_SCHEME_QUERY = '(prefers-color-scheme: light)'
 
