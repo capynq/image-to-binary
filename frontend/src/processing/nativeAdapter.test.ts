@@ -234,6 +234,8 @@ describe('native preview', () => {
     colorMode: 'monochrome',
     contrast: 0,
     invert: false,
+    steadiness: 12,
+    smoothing: 0,
   }
 
   async function withSource(bridge: FakeBridge) {
@@ -320,6 +322,35 @@ describe('native preview', () => {
     })
     expect(bridge.calls.find((call) => call.command === 'export_file')?.args).toMatchObject({
       settings: styleKeys,
+    })
+  })
+
+  it('sends steadiness and smoothing in the settings JSON of preview and export alike', async () => {
+    const bridge = new FakeBridge()
+      .on('import_demo', demoReply)
+      .on('start_preview', (args) => frameBody(Number(args?.generation), 2, 1))
+      .on('save_image_dialog', () => ({ id: 7, name: 'out.txt' }))
+      .on('export_file', () => ({ byteLength: 42 }))
+      .on('release_handle', () => undefined)
+    const { adapter, s, source } = await withSource(bridge)
+    const moving: StudioSettings = { ...artwork, mode: 'contour', steadiness: 20, smoothing: 40 }
+    const artifact = await adapter.preview(s, source, moving, context(2, 5), 'artwork')
+    artifact.dispose()
+    await adapter.export(s, source, 'text', moving, context(3, 6))
+    const previewSettings = bridge.calls.find((call) => call.command === 'start_preview')?.args
+      ?.settings
+    const exportSettings = bridge.calls.find((call) => call.command === 'export_file')?.args
+      ?.settings
+    expect(previewSettings).toMatchObject({
+      mode: 'contour',
+      sampling: 'average',
+      steadiness: 20,
+      smoothing: 40,
+    })
+    expect(exportSettings).toEqual(previewSettings)
+    expect(JSON.parse(JSON.stringify(exportSettings))).toMatchObject({
+      steadiness: 20,
+      smoothing: 40,
     })
   })
 
@@ -1119,6 +1150,28 @@ describe('native GIF export', () => {
     expect(args).toMatchObject({ outputKind: 'gif', sinkId: 7, generation: 4 })
     expect(args).not.toHaveProperty('frame')
     expect(artifact).toMatchObject({ kind: 'saved', name: 'spin-binary.gif' })
+  })
+
+  it('maps frame-counted sampling progress, then encoding progress, as fractions of each stage', async () => {
+    const bridge = new FakeBridge()
+    const { adapter, s, source } = await animatedExport(bridge, 3)
+    bridge.on('export_file', (args) => {
+      const channel = args?.progress as NativeChannel<unknown>
+      channel.onmessage({ generation: 4, stage: 'sampling', done: 1, total: 3 })
+      channel.onmessage({ generation: 4, stage: 'sampling', done: 3, total: 3 })
+      channel.onmessage({ generation: 4, stage: 'encoding', done: 0, total: 3 })
+      channel.onmessage({ generation: 4, stage: 'encoding', done: 3, total: 3 })
+      return { generation: 4, byteLength: 42 }
+    })
+    const fractions: number[] = []
+    const moving = { ...DEFAULT_SETTINGS, steadiness: 12, smoothing: 30 }
+    await adapter.export(s, source, 'gif', moving, context(3, 4), (fraction) =>
+      fractions.push(fraction),
+    )
+    expect(fractions).toEqual([1 / 3, 1, 0, 1])
+    expect(bridge.calls.find((call) => call.command === 'export_file')?.args).toMatchObject({
+      settings: { steadiness: 12, smoothing: 30 },
+    })
   })
 
   it('refuses a GIF export of a still before the save dialog opens', async () => {

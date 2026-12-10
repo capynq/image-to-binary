@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS } from './processing/types'
+import { DEFAULT_SETTINGS, validateSettings } from './processing/types'
 import { fetchStartupFile } from './startupSource'
 import type { StartupSource } from './startupSource'
 import { STARTUP_DEMO } from './startupSource.constants'
@@ -55,5 +55,10 @@ describe('STARTUP_DEMO', () => {
     expect(STARTUP_DEMO.settings).not.toBe(DEFAULT_SETTINGS)
     expect(DEFAULT_SETTINGS.cellSize).toBe(12)
     expect(DEFAULT_SETTINGS.colorMode).toBe('monochrome')
+  })
+
+  it('plays the animated demo with the studio steadiness and no smoothing, as valid settings', () => {
+    expect(STARTUP_DEMO.settings).toMatchObject({ steadiness: 12, smoothing: 0 })
+    expect(() => validateSettings(STARTUP_DEMO.settings)).not.toThrow()
   })
 })

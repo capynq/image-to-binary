@@ -234,6 +234,7 @@ export function createWorkerHost(
       if (request.type === 'preview') {
         const { cellSize, fontSize, threshold, sampling, mode, ramp } = request.parameters
         const { foreground, background, colorMode, contrast, invert } = request.parameters
+        const { steadiness, smoothing } = request.parameters
         stage = record.session.startPreview(
           generation,
           cellSize,
@@ -248,6 +249,8 @@ export function createWorkerHost(
           contrast,
           invert,
           frameIndex,
+          steadiness,
+          smoothing,
         )
       } else {
         stage = record.session.startOriginalPreview(generation, frameIndex)
@@ -312,6 +315,7 @@ export function createWorkerHost(
     const frameIndex = request.frame ?? 0
     const { cellSize, fontSize, threshold, sampling, mode, ramp } = request.parameters
     const { foreground, background, colorMode, contrast, invert } = request.parameters
+    const { steadiness, smoothing } = request.parameters
     const emitted = { sequence: 0, byteLength: 0 }
     const postChunks = (chunks: Uint8Array[]): void => {
       for (const chunk of chunks) {
@@ -360,6 +364,8 @@ export function createWorkerHost(
         invert,
         request.outputKind,
         frameIndex,
+        steadiness,
+        smoothing,
       )
       started = true
       while (stage !== engine.readyStage) {

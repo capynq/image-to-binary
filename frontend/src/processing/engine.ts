@@ -30,7 +30,9 @@ export interface EngineSession {
   readonly loopCount: number
   /**
    * Every start takes a generation that exceeds each earlier accepted generation on the session;
-   * `frame` is the animation frame index, `0` for a still.
+   * `frame` is the animation frame index, `0` for a still. `steadiness` (0 to 64) and `smoothing`
+   * (percent, 0 to 90) filter an animation over time; while the job builds its stable frames it
+   * reports the sampling stage with progress counted in frames. A still ignores both.
    */
   startPreview(
     generation: number,
@@ -46,12 +48,14 @@ export interface EngineSession {
     contrast: number,
     invert: boolean,
     frame: number,
+    steadiness: number,
+    smoothing: number,
   ): EngineStage
   /** Starts the bounded original-image preview job of `frame`; shares advance, cancel and finish. */
   startOriginalPreview(generation: number, frame: number): EngineStage
   /**
-   * Starts an export of `outputKind` that samples the same grid as a preview with the same
-   * settings; `png` and `text` are the only kinds.
+   * Starts an export of `outputKind` that samples the same grid and temporal filter as a preview
+   * with the same settings.
    */
   startExport(
     generation: number,
@@ -68,6 +72,8 @@ export interface EngineSession {
     invert: boolean,
     outputKind: OutputKindName,
     frame: number,
+    steadiness: number,
+    smoothing: number,
   ): EngineStage
   advance(generation: number, pixelBudget: number): EngineStage
   /** Returns encoded chunks completed since the last drain; each array is JS-owned. */

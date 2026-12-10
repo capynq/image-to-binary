@@ -1,0 +1,26 @@
+{
+  "studio": {
+    "renderMode": {
+      "contour": {
+        "label": "Contour",
+        "hint": "Contour uses average sampling. Strokes follow strong edges; flat areas use a dotted shading ramp."
+      }
+    },
+    "threshold": {
+      "applies": "The threshold splits cells into 0 and 1 in classic binary mode.",
+      "ignored": "The threshold has no effect in ASCII, block or contour mode."
+    },
+    "motion": {
+      "legend": "Motion",
+      "steadiness": {
+        "label": "Steadiness",
+        "hint": "Holds a cell until it changes by more than this many levels. Higher is steadier; 0 turns it off."
+      },
+      "smoothing": {
+        "label": "Smoothing",
+        "unit": "%",
+        "hint": "Eases cells into each new frame. Calms fast flicker but blurs motion; 0 turns it off."
+      }
+    }
+  }
+}

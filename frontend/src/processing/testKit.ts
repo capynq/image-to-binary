@@ -27,6 +27,8 @@ export const PARAMS: PreviewParameters = {
   colorMode: 'monochrome',
   contrast: 0,
   invert: false,
+  steadiness: 0,
+  smoothing: 0,
 }
 
 export function rgba(name = 'test'): RgbaImport {
@@ -148,6 +150,8 @@ export class FakeSession implements EngineSession {
     contrast: number,
     invert: boolean,
     frame: number,
+    steadiness: number,
+    smoothing: number,
   ): number {
     this.acceptStart(generation, frame)
     this.engine.starts.push({
@@ -165,6 +169,8 @@ export class FakeSession implements EngineSession {
       colorMode,
       contrast,
       invert,
+      steadiness,
+      smoothing,
     })
     this.engine.log.push(`start:${generation}`)
     this.original = false
@@ -189,6 +195,8 @@ export class FakeSession implements EngineSession {
     invert: boolean,
     outputKind: OutputKindName,
     frame: number,
+    steadiness: number,
+    smoothing: number,
   ): number {
     this.acceptStart(generation, frame)
     this.engine.starts.push({
@@ -206,6 +214,8 @@ export class FakeSession implements EngineSession {
       colorMode,
       contrast,
       invert,
+      steadiness,
+      smoothing,
       outputKind,
     })
     this.engine.log.push(`export:${generation}`)
@@ -332,6 +342,8 @@ export interface RecordedStart {
   readonly colorMode: ColorModeName
   readonly contrast: number
   readonly invert: boolean
+  readonly steadiness: number
+  readonly smoothing: number
   readonly outputKind?: OutputKindName
 }
 

@@ -2967,8 +2967,19 @@ Proposed commit title: `feat(studio): add motion and contour controls`
 
 Completion checklist:
 
-- [ ] Controls and wiring implemented.
-- [ ] Tests and screenshot reviewed.
+- [x] Controls and wiring implemented.
+- [x] Tests and screenshot reviewed.
+
+Validation: `StudioSettings` gains `steadiness` (default 12) and
+`smoothing` (default 0), validated against the engine bounds and passed after
+`frame` to WASM `startPreview`/`startExport` and in the native settings JSON,
+so preview and export share them. A Motion group with both sliders appears
+only for animated sources; Contour joins the render modes with average
+sampling. New copy lives in `src/locales/en.json` under `studio`. Progress
+while the track builds counts frames; nothing assumed pixel units.
+Typecheck, format and 1044 frontend tests pass. In Chromium the startup
+demo renders and plays in Contour mode with the real engine; screenshots at
+1280 and 375 px show the controls unclipped with visible focus.
 
 ### 10.8 Add the comparison page
 

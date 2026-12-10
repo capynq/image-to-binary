@@ -120,6 +120,8 @@ describe('phase 3.1 acceptance contracts', () => {
       colorMode: 'monochrome',
       contrast: 0,
       invert: false,
+      steadiness: 12,
+      smoothing: 0,
     })
     await controller.preview()
     expect(await (await controller.exportDemo('text')).text()).toBe('0000\n0000\n0000\n0000\n')
@@ -134,6 +136,8 @@ describe('phase 3.1 acceptance contracts', () => {
       colorMode: 'monochrome',
       contrast: 0,
       invert: false,
+      steadiness: 12,
+      smoothing: 0,
     })
     await controller.preview()
     expect(await (await controller.exportDemo('text')).text()).toBe('1111\n1111\n1111\n1111\n')

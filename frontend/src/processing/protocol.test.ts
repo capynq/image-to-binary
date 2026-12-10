@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_CONTRAST, MAX_RAMP_LENGTH, MIN_CONTRAST } from './bounds'
+import {
+  MAX_CONTRAST,
+  MAX_RAMP_LENGTH,
+  MAX_SMOOTHING,
+  MAX_STEADINESS,
+  MIN_CONTRAST,
+} from './bounds'
 import {
   BACKGROUND_MESSAGE,
   COLOR_MODE_MESSAGE,
@@ -19,8 +25,15 @@ import {
   RAMP_EMPTY_MESSAGE,
   RAMP_NOT_PRINTABLE_MESSAGE,
   RAMP_TOO_LONG_MESSAGE,
+  RENDER_MODE_NAMES,
   samplingForMode,
+  SMOOTHING_INTEGER_MESSAGE,
+  SMOOTHING_RANGE_MESSAGE,
+  STEADINESS_INTEGER_MESSAGE,
+  STEADINESS_RANGE_MESSAGE,
   validateRamp,
+  validateSmoothing,
+  validateSteadiness,
   isAnimationMetadata,
   isWorkerReply,
   isWorkerRequest,
@@ -43,6 +56,8 @@ const parameters = {
   colorMode: 'monochrome',
   contrast: 0,
   invert: false,
+  steadiness: 12,
+  smoothing: 0,
 } as const
 
 describe('protocol guards', () => {
@@ -267,10 +282,12 @@ describe('encoded import and original preview protocol', () => {
 })
 
 describe('render mode and ramp contract', () => {
-  it('keeps the classic binary default and forces average sampling for ascii and block', () => {
+  it('keeps the classic binary default and forces average sampling for every other mode', () => {
+    expect(RENDER_MODE_NAMES).toEqual(['binary', 'ascii', 'block', 'contour'])
     expect(samplingForMode('binary')).toBe('classic')
     expect(samplingForMode('ascii')).toBe('average')
     expect(samplingForMode('block')).toBe('average')
+    expect(samplingForMode('contour')).toBe('average')
   })
 
   it('accepts printable ASCII ramps from one to sixty-four characters', () => {
@@ -294,6 +311,7 @@ describe('render mode and ramp contract', () => {
     const base = { type: 'preview', requestId: 1, operationId: 1, sourceId: 1 }
     const valid = { ...parameters, sampling: 'average', mode: 'ascii', ramp: ' .#' }
     expect(isWorkerRequest({ ...base, parameters: valid })).toBe(true)
+    expect(isWorkerRequest({ ...base, parameters: { ...valid, mode: 'contour' } })).toBe(true)
     expect(isWorkerRequest({ ...base, parameters: { ...valid, mode: 'dots' } })).toBe(false)
     expect(isWorkerRequest({ ...base, parameters: { ...valid, mode: undefined } })).toBe(false)
     expect(isWorkerRequest({ ...base, parameters: { ...valid, ramp: 7 } })).toBe(false)
@@ -335,6 +353,49 @@ describe('render mode and ramp contract', () => {
         parameters: { ...parameters, contrast: MIN_CONTRAST, invert: true, colorMode: 'source' },
       }),
     ).toBe(true)
+  })
+})
+
+describe('motion contract', () => {
+  it('accepts steadiness and smoothing from zero through their engine bounds', () => {
+    expect(validateSteadiness(0)).toBeNull()
+    expect(validateSteadiness(MAX_STEADINESS)).toBeNull()
+    expect(validateSmoothing(0)).toBeNull()
+    expect(validateSmoothing(MAX_SMOOTHING)).toBeNull()
+  })
+
+  it('names a non-integer or negative value and an out-of-range value apart, like the engine', () => {
+    expect(validateSteadiness(-1)).toBe(STEADINESS_INTEGER_MESSAGE)
+    expect(validateSteadiness(0.5)).toBe(STEADINESS_INTEGER_MESSAGE)
+    expect(validateSteadiness(MAX_STEADINESS + 1)).toBe(STEADINESS_RANGE_MESSAGE)
+    expect(validateSmoothing(-1)).toBe(SMOOTHING_INTEGER_MESSAGE)
+    expect(validateSmoothing(Number.POSITIVE_INFINITY)).toBe(SMOOTHING_INTEGER_MESSAGE)
+    expect(validateSmoothing(MAX_SMOOTHING + 1)).toBe(SMOOTHING_RANGE_MESSAGE)
+  })
+
+  it('rejects preview and export requests whose motion field has the wrong type or range', () => {
+    const base = { type: 'preview', requestId: 1, operationId: 1, sourceId: 1 }
+    const invalid: Array<Partial<Record<keyof typeof parameters, unknown>>> = [
+      { steadiness: MAX_STEADINESS + 1 },
+      { steadiness: -1 },
+      { steadiness: 1.5 },
+      { steadiness: '12' },
+      { steadiness: null },
+      { smoothing: MAX_SMOOTHING + 1 },
+      { smoothing: -5 },
+      { smoothing: '0' },
+      { smoothing: undefined },
+    ]
+    for (const override of invalid) {
+      const request = { ...base, parameters: { ...parameters, ...override } }
+      expect(isWorkerRequest(request)).toBe(false)
+      expect(isWorkerRequest({ ...request, type: 'export', outputKind: 'gif' })).toBe(false)
+    }
+    const edges = { ...parameters, steadiness: MAX_STEADINESS, smoothing: MAX_SMOOTHING }
+    expect(isWorkerRequest({ ...base, parameters: edges })).toBe(true)
+    expect(isWorkerRequest({ ...base, type: 'export', outputKind: 'gif', parameters: edges })).toBe(
+      true,
+    )
   })
 })
 
@@ -492,6 +553,8 @@ describe('animation frame protocol', () => {
       colorMode: 'monochrome',
       contrast: 0,
       invert: false,
+      steadiness: 12,
+      smoothing: 0,
     }
     const preview = { type: 'preview', requestId: 2, operationId: 1, sourceId: 1, parameters }
     expect(isWorkerRequest(preview)).toBe(true)

@@ -107,6 +107,36 @@ describe('export client stream', () => {
     expect(sink.fractions).toEqual([0.5])
   })
 
+  it('reports each stage as its own fraction when frame-counted sampling precedes encoding', async () => {
+    const { endpoint, client } = controlledClient()
+    const source = await importViaEndpoint(client, endpoint, 1, 1)
+    const sink = recordingSink()
+    const pending = client.exportFile(source, PARAMS, 'gif', 2, sink, finalize)
+    await until(() => endpoint.requests('export').length === 1, 'export request')
+    const { requestId } = latest(endpoint, 'export')
+    const steps: ReadonlyArray<readonly [number, number]> = [
+      [1, 4],
+      [4, 4],
+      [0, 120],
+      [60, 120],
+      [120, 120],
+    ]
+    for (const [completed, total] of steps) {
+      endpoint.emitMessage({ type: 'exportProgress', requestId, operationId: 2, completed, total })
+    }
+    emitChunk(endpoint, Number(requestId), 2, 0, [7])
+    endpoint.emitMessage({
+      type: 'exported',
+      requestId,
+      operationId: 2,
+      chunkCount: 1,
+      byteLength: 1,
+    })
+
+    expect(await pending).toMatchObject({ chunkCount: 1, byteLength: 1 })
+    expect(sink.fractions).toEqual([0.25, 1, 0, 0.5, 1])
+  })
+
   it('rejects out-of-order chunks and fails the session', async () => {
     const { endpoint, client } = controlledClient()
     const source = await importViaEndpoint(client, endpoint, 1, 1)

@@ -8,6 +8,9 @@ import {
 } from './processing/bounds'
 import type { ColorModeName, ColourRole, RenderModeName } from './processing/protocol'
 import type { StudioSettings } from './processing/types'
+import { studioCopy } from './locales/studioCopy'
+import { MotionFields } from './MotionFields'
+import type { MotionSetting } from './MotionFields'
 import { RenderModeFields } from './RenderModeFields'
 import { RenderStyleFields } from './RenderStyleFields'
 import { Button, InspectorSection, SliderField } from './ui'
@@ -20,6 +23,8 @@ export interface RenderingSectionProps {
   readonly foregroundDraft: string
   readonly backgroundDraft: string
   readonly thresholdApplies: boolean
+  /** True for an animated source; only then are the motion controls shown. */
+  readonly animated: boolean
   readonly renderEnabled: boolean
   readonly rendering: boolean
   readonly onSizeChange: (key: SizeSetting, value: number) => void
@@ -30,16 +35,21 @@ export interface RenderingSectionProps {
   readonly onColorModeChange: (mode: ColorModeName) => void
   readonly onContrastChange: (value: number) => void
   readonly onInvertChange: (value: boolean) => void
+  readonly onMotionChange: (key: MotionSetting, value: number) => void
   readonly onRender: () => void
 }
 
-/** Inspector rendering controls: size, mode, threshold, colour and tone, then the render action. */
+/**
+ * Inspector rendering controls: size, mode, threshold, colour and tone, motion for an animation,
+ * then the render action.
+ */
 export function RenderingSection({
   settings,
   rampDraft,
   foregroundDraft,
   backgroundDraft,
   thresholdApplies,
+  animated,
   renderEnabled,
   rendering,
   onSizeChange,
@@ -50,6 +60,7 @@ export function RenderingSection({
   onColorModeChange,
   onContrastChange,
   onInvertChange,
+  onMotionChange,
   onRender,
 }: RenderingSectionProps) {
   return (
@@ -92,9 +103,7 @@ export function RenderingSection({
         onChange={(value) => onSizeChange('threshold', value)}
       />
       <p className="field-note" id="threshold-note">
-        {thresholdApplies
-          ? 'The threshold splits cells into 0 and 1 in classic binary mode.'
-          : 'The threshold has no effect in ASCII or block mode.'}
+        {thresholdApplies ? studioCopy.threshold.applies : studioCopy.threshold.ignored}
       </p>
       <RenderStyleFields
         settings={settings}
@@ -106,6 +115,13 @@ export function RenderingSection({
         onContrastChange={onContrastChange}
         onInvertChange={onInvertChange}
       />
+      {animated && (
+        <MotionFields
+          steadiness={settings.steadiness}
+          smoothing={settings.smoothing}
+          onChange={onMotionChange}
+        />
+      )}
       <p className="field-note" id="render-note">
         Updates automatically after changes.
       </p>

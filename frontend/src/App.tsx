@@ -47,6 +47,7 @@ import {
 import type { Theme, ThemeChoice } from './appearance'
 import { EmptyCanvas } from './EmptyCanvas'
 import { MetadataSection } from './MetadataSection'
+import type { MotionSetting } from './MotionFields'
 import { RenderingSection } from './RenderingSection'
 import type { SizeSetting } from './RenderingSection'
 import { StudioStatus } from './StudioStatus'
@@ -304,6 +305,10 @@ export default function App({ controller, native, menu = null, startup = null }:
 
   function updateInvert(invert: boolean) {
     controller.updateSettings({ ...settings, invert })
+  }
+
+  function updateMotion(key: MotionSetting, value: number) {
+    controller.updateSettings({ ...settings, [key]: value })
   }
 
   function currentGates(): StudioGates {
@@ -616,6 +621,7 @@ export default function App({ controller, native, menu = null, startup = null }:
               foregroundDraft={foregroundDraft}
               backgroundDraft={backgroundDraft}
               thresholdApplies={thresholdApplies}
+              animated={animated}
               renderEnabled={gates.render}
               rendering={snapshot.status === 'processing'}
               onSizeChange={updateSetting}
@@ -626,6 +632,7 @@ export default function App({ controller, native, menu = null, startup = null }:
               onColorModeChange={updateColorMode}
               onContrastChange={updateContrast}
               onInvertChange={updateInvert}
+              onMotionChange={updateMotion}
               onRender={() => runAction('render')}
             />
             <MetadataSection

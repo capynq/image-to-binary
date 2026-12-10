@@ -1195,6 +1195,25 @@ a.button {
 .inspector .mode-options.segmented-columns-3 {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.375rem), 1fr));
 }
+.inspector .mode-options.render-mode-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.motion-fields {
+  min-width: 0;
+  margin: 24px 0 20px;
+  padding: 0;
+  border: 0;
+}
+.motion-legend {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 20px 0 0;
+  border-top: 1px solid var(--border);
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
 .check-row {
   display: flex;
   min-height: 44px;

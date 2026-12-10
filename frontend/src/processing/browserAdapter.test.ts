@@ -282,6 +282,8 @@ describe('browser processing adapter', () => {
         colorMode: 'monochrome',
         contrast: 0,
         invert: false,
+        steadiness: 12,
+        smoothing: 0,
       },
       {
         cellSize: 12,
@@ -295,6 +297,8 @@ describe('browser processing adapter', () => {
         colorMode: 'monochrome',
         contrast: 0,
         invert: false,
+        steadiness: 12,
+        smoothing: 0,
       },
       {
         cellSize: 12,
@@ -308,6 +312,8 @@ describe('browser processing adapter', () => {
         colorMode: 'monochrome',
         contrast: 0,
         invert: false,
+        steadiness: 12,
+        smoothing: 0,
       },
     ])
   })
@@ -347,6 +353,43 @@ describe('browser processing adapter', () => {
     expect(styleOf(clients[0]?.exportParameters.at(-1))).toEqual(expected)
   })
 
+  it('sends the same motion snapshot to preview and export, and contour with average sampling', async () => {
+    const { adapter, clients } = harness()
+    const session = adapter.createSession()
+    const { source } = await adapter.import(session, { kind: 'demo' }, context(1))
+    const moving: StudioSettings = {
+      ...DEFAULT_SETTINGS,
+      mode: 'contour',
+      steadiness: 30,
+      smoothing: 45,
+    }
+    const artwork = await adapter.preview(session, source, moving, context(2))
+    artwork.dispose()
+    await expect(adapter.export(session, source, 'png', moving, context(3))).rejects.toThrow(
+      'export is not faked',
+    )
+    const expected = { mode: 'contour', sampling: 'average', steadiness: 30, smoothing: 45 }
+    expect(clients[0]?.previewParameters.at(-1)).toMatchObject(expected)
+    expect(clients[0]?.exportParameters.at(-1)).toMatchObject(expected)
+    expect(clients[0]?.exportParameters.at(-1)).toEqual(clients[0]?.previewParameters.at(-1))
+  })
+
+  it('refuses out-of-range motion settings before any client call', async () => {
+    const { adapter, clients } = harness()
+    const session = adapter.createSession()
+    const { source } = await adapter.import(session, { kind: 'demo' }, context(1))
+    const shaky: StudioSettings = { ...DEFAULT_SETTINGS, steadiness: 65 }
+    await expect(adapter.preview(session, source, shaky, context(2))).rejects.toThrow(
+      'steadiness must be between 0 and 64',
+    )
+    const blurred: StudioSettings = { ...DEFAULT_SETTINGS, smoothing: 95 }
+    await expect(adapter.export(session, source, 'png', blurred, context(3))).rejects.toThrow(
+      'smoothing must be between 0 and 90',
+    )
+    expect(clients[0]?.previews).toBe(0)
+    expect(clients[0]?.exportParameters).toEqual([])
+  })
+
   it('refuses an invalid ramp before any client call, keeping the source usable', async () => {
     const { adapter, clients } = harness()
     const session = adapter.createSession()
@@ -382,6 +425,8 @@ describe('browser processing adapter', () => {
       colorMode: 'monochrome',
       contrast: 0,
       invert: false,
+      steadiness: 12,
+      smoothing: 0,
     }
     for (const [index, source] of [demo.source, imported.source].entries()) {
       const artifact = await adapter.preview(

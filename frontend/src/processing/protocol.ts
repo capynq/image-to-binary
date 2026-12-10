@@ -1,4 +1,12 @@
-import { MAX_CONTRAST, MAX_RAMP_LENGTH, MIN_CONTRAST } from './bounds'
+import {
+  MAX_CONTRAST,
+  MAX_RAMP_LENGTH,
+  MAX_SMOOTHING,
+  MAX_STEADINESS,
+  MIN_CONTRAST,
+  MIN_SMOOTHING,
+  MIN_STEADINESS,
+} from './bounds'
 
 /**
  * Wire protocol between the processing client and the module worker.
@@ -42,6 +50,10 @@ export const COLOR_MODE_MESSAGE = 'colorMode must be "monochrome" or "source"'
 export const CONTRAST_INTEGER_MESSAGE = 'contrast must be an integer'
 export const CONTRAST_RANGE_MESSAGE = `contrast must be between ${MIN_CONTRAST} and ${MAX_CONTRAST}`
 export const INVERT_BOOLEAN_MESSAGE = 'invert must be a boolean'
+export const STEADINESS_INTEGER_MESSAGE = 'steadiness must be a non-negative safe integer'
+export const STEADINESS_RANGE_MESSAGE = `steadiness must be between ${MIN_STEADINESS} and ${MAX_STEADINESS}`
+export const SMOOTHING_INTEGER_MESSAGE = 'smoothing must be a non-negative safe integer'
+export const SMOOTHING_RANGE_MESSAGE = `smoothing must be between ${MIN_SMOOTHING} and ${MAX_SMOOTHING}`
 
 /** Returns the readable reason a frame index is rejected for a source, or `null` when it is in range. */
 export function validateFrameIndex(frame: number, frameCount: number): string | null {
@@ -112,18 +124,40 @@ export function validateContrast(value: number): string | null {
   return null
 }
 
-/** `binary` is the classic compatibility mode; `ascii` and `block` need average sampling. */
-export type RenderModeName = 'binary' | 'ascii' | 'block'
+/**
+ * `binary` is the classic compatibility mode; `ascii`, `block` and `contour` need average sampling.
+ * `contour` draws edge-direction glyphs and a stroke-free shading ramp on flat areas.
+ */
+export type RenderModeName = 'binary' | 'ascii' | 'block' | 'contour'
 
-export const RENDER_MODE_NAMES: readonly RenderModeName[] = ['binary', 'ascii', 'block']
+export const RENDER_MODE_NAMES: readonly RenderModeName[] = ['binary', 'ascii', 'block', 'contour']
+
+export const RENDER_MODE_MESSAGE = 'Render mode must be binary, ascii, block or contour.'
 
 export function isRenderModeName(value: unknown): value is RenderModeName {
   return RENDER_MODE_NAMES.some((name) => name === value)
 }
 
-/** The sampling a mode is rendered with: classic for binary, average for ascii and block. */
+/** The sampling a mode is rendered with: classic for binary, average for every other mode. */
 export function samplingForMode(mode: RenderModeName): PreviewSampling {
   return mode === 'binary' ? 'classic' : 'average'
+}
+
+/**
+ * Returns the readable reason a steadiness is rejected, or `null` for an integer within bounds.
+ * Messages match the engine's, which reports a negative value as not a non-negative integer.
+ */
+export function validateSteadiness(value: number): string | null {
+  if (!Number.isSafeInteger(value) || value < MIN_STEADINESS) return STEADINESS_INTEGER_MESSAGE
+  if (value > MAX_STEADINESS) return STEADINESS_RANGE_MESSAGE
+  return null
+}
+
+/** Returns the readable reason a smoothing percent is rejected, or `null` for one within bounds. */
+export function validateSmoothing(value: number): string | null {
+  if (!Number.isSafeInteger(value) || value < MIN_SMOOTHING) return SMOOTHING_INTEGER_MESSAGE
+  if (value > MAX_SMOOTHING) return SMOOTHING_RANGE_MESSAGE
+  return null
 }
 
 /** Messages match the shared argument contract, so the page and the native shell read the same. */
@@ -158,6 +192,10 @@ export interface PreviewParameters {
   /** Integer in [MIN_CONTRAST, MAX_CONTRAST]. */
   readonly contrast: number
   readonly invert: boolean
+  /** Integer in [MIN_STEADINESS, MAX_STEADINESS]; only an animation reads it, 0 turns it off. */
+  readonly steadiness: number
+  /** Integer percent in [MIN_SMOOTHING, MAX_SMOOTHING]; only an animation reads it, 0 turns it off. */
+  readonly smoothing: number
 }
 
 export interface RequestIdentity {
@@ -259,7 +297,11 @@ export interface ExportChunkReply extends RequestIdentity {
   readonly bytes: ArrayBuffer
 }
 
-/** Monotonic encoding progress in the engine's unit; `completed` never exceeds `total`. */
+/**
+ * Progress of the export's current engine stage in that stage's unit: frames while an animation
+ * builds its stable frames, then the encoder's unit. It restarts when the stage changes; within a
+ * stage it never decreases, and `completed` never exceeds `total`.
+ */
 export interface ExportProgressReply extends RequestIdentity {
   readonly type: 'exportProgress'
   readonly completed: number
@@ -445,6 +487,14 @@ function isContrast(value: unknown): value is number {
   return typeof value === 'number' && validateContrast(value) === null
 }
 
+function isSteadiness(value: unknown): value is number {
+  return typeof value === 'number' && validateSteadiness(value) === null
+}
+
+function isSmoothing(value: unknown): value is number {
+  return typeof value === 'number' && validateSmoothing(value) === null
+}
+
 function isPreviewParameters(value: unknown): value is PreviewParameters {
   return (
     isRecord(value) &&
@@ -460,7 +510,9 @@ function isPreviewParameters(value: unknown): value is PreviewParameters {
     isHexColour(value.background) &&
     isColorModeName(value.colorMode) &&
     isContrast(value.contrast) &&
-    typeof value.invert === 'boolean'
+    typeof value.invert === 'boolean' &&
+    isSteadiness(value.steadiness) &&
+    isSmoothing(value.smoothing)
   )
 }
 

@@ -5,7 +5,8 @@ import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RenderModeFields } from './RenderModeFields'
 import type { RenderModeFieldsProps } from './RenderModeFields'
-import { DEFAULT_RAMP } from './processing/protocol'
+import { studioCopy } from './locales/studioCopy'
+import { DEFAULT_RAMP, samplingForMode } from './processing/protocol'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -59,15 +60,19 @@ function typeInto(input: HTMLInputElement, value: string): void {
 }
 
 describe('render mode fields', () => {
-  it('offers classic binary, ASCII and block, with classic binary selected by default', () => {
+  it('offers classic binary, ASCII, block and contour, with classic binary selected by default', () => {
     show()
     const labels = [...container.querySelectorAll('.mode-option')].map(
       (option) => option.querySelector('span:not(.visually-hidden)')?.textContent,
     )
-    expect(labels).toEqual(['Classic binary', 'ASCII', 'Block'])
+    expect(labels).toEqual(['Classic binary', 'ASCII', 'Block', 'Contour'])
     expect(radio('binary').checked).toBe(true)
     expect(radio('ascii').checked).toBe(false)
     expect(radio('block').checked).toBe(false)
+    expect(radio('contour').checked).toBe(false)
+    const options = container.querySelector('.mode-options')
+    expect(options?.classList).toContain('render-mode-options')
+    expect(options?.classList).toContain('segmented-columns-2')
     expect(rampInput()).toBeNull()
     expect(container.querySelector('legend')?.textContent).toBe('Render mode')
   })
@@ -78,6 +83,20 @@ describe('render mode fields', () => {
     expect(props.onModeChange).toHaveBeenCalledWith('ascii')
     act(() => radio('block').click())
     expect(props.onModeChange).toHaveBeenLastCalledWith('block')
+    act(() => radio('contour').click())
+    expect(props.onModeChange).toHaveBeenLastCalledWith('contour')
+  })
+
+  it('describes contour as an average-sampling mode without the custom ramp field', () => {
+    show({ mode: 'contour', rampDraft: '' })
+    expect(radio('contour').checked).toBe(true)
+    expect(samplingForMode('contour')).toBe('average')
+    expect(container.querySelector('.field-note')?.textContent).toBe(
+      studioCopy.renderMode.contour.hint,
+    )
+    expect(container.textContent).toContain('Contour uses average sampling.')
+    expect(rampInput()).toBeNull()
+    expect(container.querySelector('.field-error')).toBeNull()
   })
 
   it('shows the ramp field for ASCII with the default ramp and states the forced sampling', () => {
@@ -131,7 +150,7 @@ describe('render mode fields', () => {
 
   it('keeps every control a native, focusable element', () => {
     show({ mode: 'ascii' })
-    for (const value of ['binary', 'ascii', 'block']) {
+    for (const value of ['binary', 'ascii', 'block', 'contour']) {
       const control = radio(value)
       expect(control.disabled).toBe(false)
       act(() => control.focus())
@@ -150,15 +169,16 @@ describe('per-option descriptions', () => {
       binary: 'Binary 0 / 1 output, split at the threshold.',
       ascii: 'ASCII uses average sampling. Brighter cells take later ramp characters.',
       block: 'Block uses average sampling and the Unicode block elements.',
+      contour: studioCopy.renderMode.contour.hint,
     }
     const described = new Set<string>()
-    for (const value of ['binary', 'ascii', 'block']) {
+    for (const value of ['binary', 'ascii', 'block', 'contour']) {
       const id = radio(value).getAttribute('aria-describedby') ?? ''
       expect(id.split(' ')).toHaveLength(1)
       const element = document.getElementById(id)
       expect(element?.textContent).toBe(expected[value])
       described.add(id)
     }
-    expect(described.size).toBe(3)
+    expect(described.size).toBe(4)
   })
 })

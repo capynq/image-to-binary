@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_RAMP, INVERT_BOOLEAN_MESSAGE } from './protocol'
-import { DEFAULT_SETTINGS, validateSettings } from './types'
+import { MAX_SMOOTHING, MAX_STEADINESS } from './bounds'
+import { DEFAULT_SMOOTHING, DEFAULT_STEADINESS } from './motion.constants'
+import {
+  DEFAULT_RAMP,
+  INVERT_BOOLEAN_MESSAGE,
+  RENDER_MODE_MESSAGE,
+  SMOOTHING_INTEGER_MESSAGE,
+  SMOOTHING_RANGE_MESSAGE,
+  STEADINESS_INTEGER_MESSAGE,
+  STEADINESS_RANGE_MESSAGE,
+} from './protocol'
+import { DEFAULT_SETTINGS, previewParametersOf, sameSettings, validateSettings } from './types'
 import type { StudioSettings } from './types'
 
 const base: StudioSettings = {
@@ -14,6 +24,8 @@ const base: StudioSettings = {
   colorMode: 'monochrome',
   contrast: 0,
   invert: false,
+  steadiness: 12,
+  smoothing: 0,
 }
 
 describe('studio settings', () => {
@@ -40,7 +52,14 @@ describe('studio settings', () => {
   it('rejects an unknown render mode', () => {
     expect(() =>
       validateSettings({ ...base, mode: 'dots' as unknown as StudioSettings['mode'] }),
-    ).toThrow('Render mode must be binary, ascii or block.')
+    ).toThrow('Render mode must be binary, ascii, block or contour.')
+    expect(RENDER_MODE_MESSAGE).toBe('Render mode must be binary, ascii, block or contour.')
+  })
+
+  it('accepts contour and renders it with average sampling', () => {
+    const contour: StudioSettings = { ...base, mode: 'contour' }
+    expect(() => validateSettings(contour)).not.toThrow()
+    expect(previewParametersOf(contour)).toMatchObject({ mode: 'contour', sampling: 'average' })
   })
 
   it('keeps the defaults of the style fields unchanged in the default settings', () => {
@@ -89,5 +108,55 @@ describe('studio settings', () => {
     expect(() => validateSettings({ ...base, threshold: 256 })).toThrow(
       'Threshold must be an integer from 0 through 255.',
     )
+  })
+})
+
+describe('studio motion settings', () => {
+  it('defaults to steadiness 12 and no smoothing', () => {
+    expect(DEFAULT_STEADINESS).toBe(12)
+    expect(DEFAULT_SMOOTHING).toBe(0)
+    expect(DEFAULT_SETTINGS).toMatchObject({ steadiness: 12, smoothing: 0 })
+  })
+
+  it('accepts both fields at their engine bounds', () => {
+    expect(MAX_STEADINESS).toBe(64)
+    expect(MAX_SMOOTHING).toBe(90)
+    for (const steadiness of [0, 1, 64]) {
+      for (const smoothing of [0, 5, 90]) {
+        expect(() => validateSettings({ ...base, steadiness, smoothing })).not.toThrow()
+      }
+    }
+  })
+
+  it.each([
+    [{ steadiness: 65 }, STEADINESS_RANGE_MESSAGE],
+    [{ steadiness: -1 }, STEADINESS_INTEGER_MESSAGE],
+    [{ steadiness: 1.5 }, STEADINESS_INTEGER_MESSAGE],
+    [{ steadiness: Number.NaN }, STEADINESS_INTEGER_MESSAGE],
+    [{ smoothing: 91 }, SMOOTHING_RANGE_MESSAGE],
+    [{ smoothing: -5 }, SMOOTHING_INTEGER_MESSAGE],
+    [{ smoothing: 2.5 }, SMOOTHING_INTEGER_MESSAGE],
+  ] as const)('rejects %j with the engine message', (override, message) => {
+    expect(() => validateSettings({ ...base, ...override })).toThrow(new RangeError(message))
+  })
+
+  it('reads the same words as the engine', () => {
+    expect(STEADINESS_RANGE_MESSAGE).toBe('steadiness must be between 0 and 64')
+    expect(SMOOTHING_RANGE_MESSAGE).toBe('smoothing must be between 0 and 90')
+    expect(STEADINESS_INTEGER_MESSAGE).toBe('steadiness must be a non-negative safe integer')
+    expect(SMOOTHING_INTEGER_MESSAGE).toBe('smoothing must be a non-negative safe integer')
+  })
+
+  it('maps both fields into the parameters preview and export share', () => {
+    expect(previewParametersOf({ ...base, steadiness: 20, smoothing: 40 })).toMatchObject({
+      steadiness: 20,
+      smoothing: 40,
+    })
+  })
+
+  it('counts a motion change as a settings change', () => {
+    expect(sameSettings(base, { ...base })).toBe(true)
+    expect(sameSettings(base, { ...base, steadiness: base.steadiness + 1 })).toBe(false)
+    expect(sameSettings(base, { ...base, smoothing: 5 })).toBe(false)
   })
 })

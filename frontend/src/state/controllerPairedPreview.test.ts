@@ -133,6 +133,8 @@ describe('controller paired previews', () => {
       colorMode: 'monochrome',
       contrast: 0,
       invert: false,
+      steadiness: 12,
+      smoothing: 0,
     })
     controller.updateSettings({
       cellSize: 15,
@@ -145,6 +147,8 @@ describe('controller paired previews', () => {
       colorMode: 'monochrome',
       contrast: 0,
       invert: false,
+      steadiness: 12,
+      smoothing: 0,
     })
     expect(h.revoked).toEqual([])
     expect(controller.getSnapshot().preview).toBe(artwork)

@@ -8,12 +8,16 @@ import type {
   ProcessingAdapter,
   ProcessingSession,
   StudioAnimation,
+  StudioSettings,
 } from './types'
 
 export interface AnimatedTestAdapter {
   readonly adapter: ProcessingAdapter
   readonly previews: Array<{ readonly kind: PreviewKind; readonly options?: PreviewRenderOptions }>
   readonly exports: Array<{ readonly format: ExportFormat; readonly options?: ExportRenderOptions }>
+  /** The settings of each artwork preview and each export, in call order. */
+  readonly artworkSettings: StudioSettings[]
+  readonly exportSettings: StudioSettings[]
 }
 
 export interface AnimatedTestOptions {
@@ -34,6 +38,8 @@ export function animatedTestAdapter({
 }: AnimatedTestOptions): AnimatedTestAdapter {
   const previews: AnimatedTestAdapter['previews'] = []
   const exports: AnimatedTestAdapter['exports'] = []
+  const artworkSettings: StudioSettings[] = []
+  const exportSettings: StudioSettings[] = []
   const delays = delaysCs ?? Array.from({ length: frameCount }, () => 5)
   const animation: StudioAnimation | null =
     frameCount > 1 ? { frameCount, delaysCs: delays, loopCount } : null
@@ -46,8 +52,9 @@ export function animatedTestAdapter({
         animation,
         dispose: () => undefined,
       }),
-    preview: (_session, _source, _settings, _context, kind = 'artwork', _progress, options) => {
+    preview: (_session, _source, settings, _context, kind = 'artwork', _progress, options) => {
       previews.push({ kind, ...(options === undefined ? {} : { options }) })
+      if (kind === 'artwork') artworkSettings.push(settings)
       const urls = Array.from({ length: frameCount }, (_, frame) => `blob:${kind}-${frame}`)
       const start = options?.startFrame ?? 0
       return Promise.resolve({
@@ -58,8 +65,9 @@ export function animatedTestAdapter({
         dispose: () => undefined,
       })
     },
-    export: (_session, _source, format, _settings, _context, _progress, options) => {
+    export: (_session, _source, format, settings, _context, _progress, options) => {
       exports.push({ format, ...(options === undefined ? {} : { options }) })
+      exportSettings.push(settings)
       return Promise.resolve({
         kind: 'blob' as const,
         format,
@@ -71,5 +79,5 @@ export function animatedTestAdapter({
     cancel: () => undefined,
     dispose: () => undefined,
   }
-  return { adapter, previews, exports }
+  return { adapter, previews, exports, artworkSettings, exportSettings }
 }

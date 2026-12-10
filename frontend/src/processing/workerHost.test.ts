@@ -1,5 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { DEFAULT_RAMP, MAX_ENCODED_BYTES, eventData } from './protocol'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  DEFAULT_BACKGROUND,
+  DEFAULT_FOREGROUND,
+  DEFAULT_RAMP,
+  MAX_ENCODED_BYTES,
+  eventData,
+} from './protocol'
 import type { TaskYielder } from './taskYield'
 import { FakeEngine, PARAMS, portEndpoint, until } from './testKit'
 import { createWorkerHost } from './workerHost'
@@ -68,6 +74,8 @@ function sendPreview(raw: RawHost, requestId: number, sourceId: number): void {
       colorMode: 'monochrome',
       contrast: 0,
       invert: false,
+      steadiness: 12,
+      smoothing: 0,
     },
   })
 }
@@ -356,6 +364,8 @@ describe('worker host render modes', () => {
       colorMode: 'source',
       contrast: -40,
       invert: true,
+      steadiness: 9,
+      smoothing: 25,
     }
     const parameters = {
       cellSize: 12,
@@ -375,7 +385,7 @@ describe('worker host render modes', () => {
         requestId: 3,
         operationId: 3,
         sourceId: 1,
-        parameters: { ...parameters, mode: 'block', ramp: DEFAULT_RAMP },
+        parameters: { ...parameters, mode: 'contour', ramp: DEFAULT_RAMP },
         outputKind: 'png',
       }),
     )
@@ -400,11 +410,91 @@ describe('worker host render modes', () => {
         fontSize: 16,
         threshold: 128,
         sampling: 'average',
-        mode: 'block',
+        mode: 'contour',
         ramp: DEFAULT_RAMP,
         outputKind: 'png',
         ...style,
       },
+    ])
+  })
+})
+
+function isReplyOfType(type: string): (reply: unknown) => boolean {
+  return (reply) =>
+    typeof reply === 'object' && reply !== null && 'type' in reply && reply.type === type
+}
+
+describe('worker host motion settings', () => {
+  it('passes steadiness then smoothing straight after the frame, in the WASM argument order', async () => {
+    const engine = new FakeEngine()
+    engine.animation = { frameCount: 3, frameDelays: [5, 5, 5], loopCount: 0 }
+    const raw = openHost(engine)
+    await roundTrip(raw, () => sendImportEncoded(raw, 1))
+    const session = engine.sessions[0]
+    if (session === undefined) throw new Error('no session')
+    const startPreview = vi.spyOn(session, 'startPreview')
+    const startExport = vi.spyOn(session, 'startExport')
+    const parameters = { ...PARAMS, steadiness: 17, smoothing: 35 }
+    await roundTrip(raw, () =>
+      raw.send({
+        type: 'preview',
+        requestId: 2,
+        operationId: 2,
+        sourceId: 1,
+        frame: 2,
+        parameters,
+      }),
+    )
+    raw.send({
+      type: 'export',
+      requestId: 3,
+      operationId: 3,
+      sourceId: 1,
+      parameters,
+      outputKind: 'gif',
+    })
+    await until(() => raw.replies.some(isReplyOfType('exported')), 'the export')
+    const style = [DEFAULT_RAMP, DEFAULT_FOREGROUND, DEFAULT_BACKGROUND, 'monochrome', 0, false]
+    expect(startPreview.mock.calls).toEqual([
+      [1, 12, 16, 128, 'classic', 'binary', ...style, 2, 17, 35],
+    ])
+    expect(startExport.mock.calls).toEqual([
+      [2, 12, 16, 128, 'classic', 'binary', ...style, 'gif', 0, 17, 35],
+    ])
+  })
+
+  it('forwards frame-counted sampling progress, then the encoder unit, as the engine reports them', async () => {
+    const engine = new FakeEngine({ steps: 6 })
+    engine.animation = { frameCount: 3, frameDelays: [5, 5, 5], loopCount: 0 }
+    const raw = openHost(engine)
+    await roundTrip(raw, () => sendImportEncoded(raw, 1))
+    const session = engine.sessions[0]
+    if (session === undefined) throw new Error('no session')
+    /* Advances 1 and 2 build the three stable frames; 3 to 6 encode forty rows. */
+    vi.spyOn(session, 'progressTotal').mockImplementation(() => (session.advances < 3 ? 3 : 40))
+    vi.spyOn(session, 'progressCompleted').mockImplementation(() =>
+      session.advances < 3 ? session.advances + 1 : (session.advances - 2) * 10,
+    )
+    raw.send({
+      type: 'export',
+      requestId: 2,
+      operationId: 2,
+      sourceId: 1,
+      parameters: { ...PARAMS, steadiness: 12 },
+      outputKind: 'gif',
+    })
+    await until(() => raw.replies.some(isReplyOfType('exported')), 'the export')
+    const progress = raw.replies.filter(isReplyOfType('exportProgress')).map((reply) => {
+      const { completed, total } = reply as { completed: number; total: number }
+      return [completed, total]
+    })
+    expect(progress).toEqual([
+      [2, 3],
+      [3, 3],
+      [10, 40],
+      [20, 40],
+      [30, 40],
+      [40, 40],
     ])
   })
 })
@@ -551,6 +641,8 @@ function sendFramePreview(raw: RawHost, requestId: number, sourceId: number, fra
       colorMode: 'monochrome',
       contrast: 0,
       invert: false,
+      steadiness: 12,
+      smoothing: 0,
     },
   })
 }

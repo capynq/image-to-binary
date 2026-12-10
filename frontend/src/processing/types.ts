@@ -5,10 +5,13 @@ import {
   DEFAULT_RAMP,
   isColorModeName,
   isRenderModeName,
+  RENDER_MODE_MESSAGE,
   samplingForMode,
   validateColour,
   validateContrast,
   validateRamp,
+  validateSmoothing,
+  validateSteadiness,
   INVERT_BOOLEAN_MESSAGE,
 } from './protocol'
 import type { ColorModeName, PreviewParameters, RenderModeName } from './protocol'
@@ -20,6 +23,7 @@ import {
   MIN_FONT_SIZE,
   MIN_THRESHOLD,
 } from './bounds'
+import { DEFAULT_SMOOTHING, DEFAULT_STEADINESS } from './motion.constants'
 
 export type StudioJobStatus =
   | 'idle'
@@ -57,6 +61,8 @@ export interface ExportSnapshot {
 /**
  * Immutable settings shared by preview and export operations. `ramp` is always a valid ramp:
  * the studio keeps an invalid draft out of this snapshot, so the last accepted ramp stays in use.
+ * `steadiness` and `smoothing` filter an animation over time; a still renders the same whatever
+ * their values.
  */
 export interface StudioSettings {
   readonly cellSize: number
@@ -69,6 +75,8 @@ export interface StudioSettings {
   readonly colorMode: ColorModeName
   readonly contrast: number
   readonly invert: boolean
+  readonly steadiness: number
+  readonly smoothing: number
 }
 
 export interface StudioMetadata {
@@ -290,6 +298,8 @@ export const DEFAULT_SETTINGS: StudioSettings = Object.freeze({
   colorMode: 'monochrome',
   contrast: 0,
   invert: false,
+  steadiness: DEFAULT_STEADINESS,
+  smoothing: DEFAULT_SMOOTHING,
 })
 
 export function cloneSettings(settings: StudioSettings): StudioSettings {
@@ -317,6 +327,8 @@ export function previewParametersOf(settings: StudioSettings): PreviewParameters
     colorMode: settings.colorMode,
     contrast: settings.contrast,
     invert: settings.invert,
+    steadiness: settings.steadiness,
+    smoothing: settings.smoothing,
   }
 }
 
@@ -349,7 +361,7 @@ export function validateSettings(settings: StudioSettings): void {
     )
   }
   if (!isRenderModeName(settings.mode)) {
-    throw new RangeError('Render mode must be binary, ascii or block.')
+    throw new RangeError(RENDER_MODE_MESSAGE)
   }
   const rampProblem = validateRamp(settings.ramp)
   if (rampProblem !== null) throw new RangeError(rampProblem)
@@ -361,4 +373,8 @@ export function validateSettings(settings: StudioSettings): void {
   const contrastProblem = validateContrast(settings.contrast)
   if (contrastProblem !== null) throw new RangeError(contrastProblem)
   if (typeof settings.invert !== 'boolean') throw new RangeError(INVERT_BOOLEAN_MESSAGE)
+  const steadinessProblem = validateSteadiness(settings.steadiness)
+  if (steadinessProblem !== null) throw new RangeError(steadinessProblem)
+  const smoothingProblem = validateSmoothing(settings.smoothing)
+  if (smoothingProblem !== null) throw new RangeError(smoothingProblem)
 }

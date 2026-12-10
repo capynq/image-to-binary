@@ -61,6 +61,8 @@ describe('studio controller', () => {
         colorMode: 'monochrome',
         contrast: 0,
         invert: false,
+        steadiness: 12,
+        smoothing: 0,
       }),
     ).toThrow('Cell size')
     expect(controller.getSnapshot().status).toBe('error')
@@ -123,6 +125,8 @@ describe('studio controller', () => {
       colorMode: 'monochrome',
       contrast: 0,
       invert: false,
+      steadiness: 12,
+      smoothing: 0,
     })
     release?.()
     await pending
@@ -166,6 +170,8 @@ describe('studio controller', () => {
         colorMode: 'monochrome',
         contrast: 0,
         invert: false,
+        steadiness: 12,
+        smoothing: 0,
       }),
     ).toThrow('Cell size')
     release?.()
@@ -173,6 +179,24 @@ describe('studio controller', () => {
     expect(controller.getSnapshot().status).toBe('error')
     expect(controller.getSnapshot().error).toContain('Cell size')
     expect(urls.created).toEqual([])
+  })
+
+  it('counts a motion change as a new settings revision and refuses an out-of-range one', async () => {
+    const controller = createStudioController({
+      adapter: createDemoProcessingAdapter({ urlApi: createUrlApi() }),
+    })
+    await controller.loadDemo()
+    const start = controller.getSnapshot()
+    expect(start.settings).toMatchObject({ steadiness: 12, smoothing: 0 })
+    controller.updateSettings({ ...start.settings, steadiness: 0 })
+    controller.updateSettings({ ...controller.getSnapshot().settings, smoothing: 40 })
+    expect(controller.getSnapshot().settingsRevision).toBe(start.settingsRevision + 2)
+    expect(controller.getSnapshot().settings).toMatchObject({ steadiness: 0, smoothing: 40 })
+    expect(() =>
+      controller.updateSettings({ ...controller.getSnapshot().settings, smoothing: 92 }),
+    ).toThrow('smoothing must be between 0 and 90')
+    expect(controller.getSnapshot().status).toBe('error')
+    expect(controller.getSnapshot().settings.smoothing).toBe(40)
   })
 })
 
