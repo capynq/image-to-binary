@@ -27,7 +27,7 @@ use image_to_binary_adapters::session::{
     DEFAULT_PIXEL_BUDGET, EXPORT_MAX_ENCODED_BYTES,
 };
 use image_to_binary_core::Generation;
-use image_to_binary_export::{GifColors, GifExportPlan, GifRepeat};
+use image_to_binary_export::{GifColors, GifExportPlan, GifFrames, GifRepeat};
 
 const CHANGED_PIXEL: [u8; 4] = [0xff, 0x3b, 0x6b, 0xff];
 const STEADY_PIXEL: [u8; 4] = [0x0b, 0x0b, 0x0f, 0xff];
@@ -117,8 +117,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (input, output) = (PathBuf::from(input), PathBuf::from(output));
     fs::create_dir_all(&output)?;
     println!(
-        "{:<16} {:<10} {:>10} {:>9}",
-        "sample", "variant", "bytes", "change"
+        "{:<16} {:<10} {:>10} {:>9} {:>11} {:>11}",
+        "sample", "variant", "bytes", "change", "heat", "heat full"
     );
     for sample in sample_files(&input)? {
         run_sample(&sample, &output, &variants)?;
@@ -183,18 +183,22 @@ fn run_sample(sample: &Path, output: &Path, variants: &[&Variant]) -> Result<(),
         let exported = export_variant(&encoded, variant)?;
         let measured = measure(&exported)?;
         fs::write(dir.join(format!("{}.gif", variant.id)), &exported)?;
-        let heatmap = encode_heatmap(&measured, loop_of(&encoded)?)?;
-        fs::write(dir.join(format!("{}-changes.gif", variant.id)), heatmap)?;
+        let repeat = loop_of(&encoded)?;
+        let heatmap = encode_heatmap(&measured, repeat, GifFrames::Changed)?;
+        let heatmap_full = encode_heatmap(&measured, repeat, GifFrames::Full)?.len();
+        fs::write(dir.join(format!("{}-changes.gif", variant.id)), &heatmap)?;
         fs::write(
             dir.join(format!("{}.json", variant.id)),
             variant_entry(stem, variant, &measured),
         )?;
         println!(
-            "{:<16} {:<10} {:>10} {:>8.2}%",
+            "{:<16} {:<10} {:>10} {:>8.2}% {:>11} {:>11}",
             stem,
             variant.id,
             measured.bytes,
-            mean(&measured.shares) * 100.0
+            mean(&measured.shares) * 100.0,
+            heatmap.len(),
+            heatmap_full
         );
     }
     Ok(())
@@ -322,7 +326,11 @@ fn mean(shares: &[f64]) -> f64 {
     }
 }
 
-fn encode_heatmap(measured: &Measured, repeat: GifRepeat) -> Result<Vec<u8>, Box<dyn Error>> {
+fn encode_heatmap(
+    measured: &Measured,
+    repeat: GifRepeat,
+    frames: GifFrames,
+) -> Result<Vec<u8>, Box<dyn Error>> {
     let plan = GifExportPlan::new(
         measured.width,
         measured.height,
@@ -332,7 +340,8 @@ fn encode_heatmap(measured: &Measured, repeat: GifRepeat) -> Result<Vec<u8>, Box
             background: [STEADY_PIXEL[0], STEADY_PIXEL[1], STEADY_PIXEL[2]],
             foreground: [CHANGED_PIXEL[0], CHANGED_PIXEL[1], CHANGED_PIXEL[2]],
         },
-    )?;
+    )?
+    .with_frames(frames);
     let sink = SharedBuffer::default();
     let written = Rc::clone(&sink.0);
     let mut encoder = plan.stream_encoder(sink)?;

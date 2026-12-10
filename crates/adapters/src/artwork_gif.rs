@@ -1,5 +1,7 @@
-//! Resumable animated GIF export. Each frame is rendered from its own sampled grid, encoded as one
-//! full-canvas GIF frame, and released before the next frame's grid is accepted.
+//! Resumable animated GIF export. Each frame is rendered from its own sampled grid and handed to
+//! the stream encoder, which stores it as a GIF frame and releases the render before the next
+//! frame's grid is accepted. A monochrome stream stores only the region that changed since the
+//! previous frame; see [`ArtworkGifTask`].
 
 use std::fmt;
 use std::sync::Arc;
@@ -23,7 +25,12 @@ use crate::artwork_task::{export_error, PngTaskError, PngTaskLimits};
 ///
 /// Invariants: every frame has the same canvas size, fixed by the first frame and within the GIF
 /// screen limit; a frame's RGBA pixels are capped at `min(MAX_RENDER_ROW_BYTES, max_output_bytes)`,
-/// so at most one frame's pixels are alive; the encoder is created with the first frame's header.
+/// so at most one frame's RGBA pixels are alive; the encoder is created with the first frame's
+/// header. Behind a global palette the encoder also retains the previous frame's index plane and
+/// one scratch plane, `width * height` bytes each, for the whole export: frame 0 covers the
+/// canvas, every later frame covers only the bounding box of changed palette indices, and an
+/// unchanged frame is one transparent pixel that keeps its delay. Compositing the stream
+/// reproduces full-canvas frames, and the frame count always equals the delay table's length.
 /// Encoded output is streamed through browser chunk storage, so one frame's compressed bytes must
 /// fit the pending limit, because chunks are drained between frames, not within one.
 ///
@@ -73,7 +80,8 @@ impl ArtworkGifTask {
     /// Creates a GIF export of `delays.len()` frames, each shown for its delay in centiseconds.
     ///
     /// The colour policy follows `options.style`: monochrome uses the two style colours as one
-    /// global palette, and source colour quantises each frame.
+    /// global palette with changed-region frames, and source colour quantises each frame into
+    /// its own palette and stores it in full.
     ///
     /// # Errors
     ///
@@ -458,10 +466,14 @@ mod tests {
     const CHUNK_BYTES: usize = 64;
 
     fn sampled(width: u32, height: u32) -> Arc<SampleGrid> {
+        sampled_with(width, height, |x, y| (x / 5 + y / 5) % 2 == 0)
+    }
+
+    fn sampled_with(width: u32, height: u32, dark: impl Fn(u32, u32) -> bool) -> Arc<SampleGrid> {
         let mut pixels = Vec::new();
         for y in 0..height {
             for x in 0..width {
-                let value: u8 = if (x / 5 + y / 5) % 2 == 0 { 0 } else { 255 };
+                let value: u8 = if dark(x, y) { 0 } else { 255 };
                 pixels.extend_from_slice(&[value, value, value, 255]);
             }
         }
@@ -541,6 +553,53 @@ mod tests {
             let stepped = run(&mut task(vec![5, 10, 50], limits()), &grids, budget).unwrap();
             assert_eq!(stepped, whole);
         }
+    }
+
+    fn composited(bytes: &[u8]) -> Vec<image::Frame> {
+        use image::codecs::gif::GifDecoder;
+        use image::AnimationDecoder;
+
+        GifDecoder::new(std::io::Cursor::new(bytes))
+            .unwrap()
+            .into_frames()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    }
+
+    #[test]
+    fn monochrome_frames_store_only_what_changed_and_composite_to_full_frames() {
+        let still = sampled(40, 30);
+        let identical = [Arc::clone(&still), Arc::clone(&still), still];
+        let bytes = run(&mut task(vec![5, 10, 50], limits()), &identical, u64::MAX).unwrap();
+        let frames = composited(&bytes);
+        assert_eq!(frames.len(), 3);
+        for (frame, delay) in frames.iter().zip([50, 100, 500]) {
+            assert_eq!(frame.buffer(), frames[0].buffer());
+            assert_eq!(frame.delay().numer_denom_ms().0, delay);
+        }
+        let single = run(&mut task(vec![5], limits()), &identical[..1], u64::MAX).unwrap();
+        assert!(bytes.len() < single.len() * 2);
+    }
+
+    #[test]
+    fn an_offset_changed_region_composites_to_the_changed_frame() {
+        let base = sampled(40, 30);
+        let moved = sampled_with(40, 30, |x, y| {
+            let inside = (15..20).contains(&x) && (10..15).contains(&y);
+            ((x / 5 + y / 5) % 2 == 0) != inside
+        });
+        let sequence = [Arc::clone(&base), Arc::clone(&moved), Arc::clone(&base)];
+        let bytes = run(&mut task(vec![5, 10, 50], limits()), &sequence, u64::MAX).unwrap();
+        let frames = composited(&bytes);
+        let alone = |grid: &Arc<SampleGrid>| {
+            let bytes = run(&mut task(vec![5], limits()), &[Arc::clone(grid)], u64::MAX).unwrap();
+            composited(&bytes).remove(0)
+        };
+        assert_eq!(frames.len(), 3);
+        assert_eq!(frames[0].buffer(), alone(&base).buffer());
+        assert_eq!(frames[1].buffer(), alone(&moved).buffer());
+        assert_eq!(frames[2].buffer(), frames[0].buffer());
+        assert_ne!(frames[0].buffer(), frames[1].buffer());
     }
 
     #[test]

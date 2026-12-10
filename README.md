@@ -222,10 +222,13 @@ set of settings, so the text and PNG show the same cells.
 with the current render settings at the source's delays, and it keeps the
 source's loop: an endless loop repeats, and a play-once source plays once. PNG
 and text export the frame currently shown; GIF ignores it. Monochrome output
-uses one 256-entry palette from the background colour to the foreground colour,
-so each frame's anti-aliased blends map to their nearest entry. Source colour
-quantises each frame on its own, so its colours can differ slightly from the
-preview.
+uses one palette of 255 entries from the background colour to the foreground
+colour, plus one transparent entry, so each frame's anti-aliased blends map to
+their nearest entry. Every frame after the first stores only the rectangle of
+pixels that changed from the previous frame, and a frame that did not change is
+a single transparent pixel with its delay, so playback shows the same pixels as
+full frames in a smaller file. Source colour quantises each frame on its own,
+so its colours can differ slightly from the preview.
 
 Browser downloads are named after the source (for example `png-binary.png`).
 

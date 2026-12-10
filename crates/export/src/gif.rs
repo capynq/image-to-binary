@@ -1,4 +1,8 @@
 //! Bounded, frame-by-frame animated GIF encoding over the shared counting sink.
+//!
+//! Global-palette streams ([`GifColors::Monochrome`]) retain the previous frame's index plane, so
+//! later frames store only the bounding box of changed indices. [`GifColors::Source`] frames carry
+//! their own palettes and are always written in full.
 
 use std::borrow::Cow;
 use std::io::Write;
@@ -15,7 +19,8 @@ use crate::ExportError;
 /// frames always quantise to equal bytes; the crate's default of 10 trades palette quality for time.
 pub const SOURCE_QUANTIZATION_SPEED: i32 = 10;
 
-const MONOCHROME_ENTRIES: usize = 256;
+/// Ramp entries of the monochrome palette; the 256th index is the reserved transparent index.
+const MONOCHROME_ENTRIES: usize = 255;
 
 /// Loop behaviour written as the NETSCAPE2.0 application extension.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -26,12 +31,28 @@ pub enum GifRepeat {
     Finite(u16),
 }
 
+/// How much of the canvas each frame after the first stores.
+///
+/// The choice never changes the decoded, composited pixels of a global-palette stream, only its
+/// size. Per-frame palettes ([`GifColors::Source`]) always store full frames.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum GifFrames {
+    /// Every frame covers the whole canvas.
+    Full,
+    /// Frame 0 covers the canvas. Each later frame covers the bounding box of indices that differ
+    /// from the previous frame, with unchanged pixels inside it set to the reserved transparent
+    /// index; a frame with no change is one transparent pixel at the origin.
+    #[default]
+    Changed,
+}
+
 /// How frame pixels become GIF palette indices.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GifColors {
-    /// Every frame indexes one global palette of up to 256 entries interpolated from
-    /// `background` to `foreground`. Monochrome renders are blends of these two colours, so each
-    /// pixel maps to its nearest entry. Equal endpoints give a single entry.
+    /// Every frame indexes one global palette: 255 entries interpolated from `background` to
+    /// `foreground`, both exact, plus one reserved transparent index after them. Monochrome
+    /// renders are blends of these two colours, so each pixel maps to its nearest ramp entry.
+    /// Equal endpoints give a single ramp entry.
     Monochrome {
         /// Colour of coverage zero.
         background: [u8; 3],
@@ -53,6 +74,7 @@ pub struct GifExportPlan {
     max_encoded_bytes: u64,
     repeat: GifRepeat,
     colors: GifColors,
+    frames: GifFrames,
 }
 
 impl GifExportPlan {
@@ -80,7 +102,16 @@ impl GifExportPlan {
             max_encoded_bytes,
             repeat,
             colors,
+            frames: GifFrames::default(),
         })
+    }
+
+    /// Selects how much of the canvas each later frame stores; the default is
+    /// [`GifFrames::Changed`].
+    #[must_use]
+    pub const fn with_frames(mut self, frames: GifFrames) -> Self {
+        self.frames = frames;
+        self
     }
 
     /// Starts a stream by writing the header, global palette and loop extension to `sink`.
@@ -119,15 +150,12 @@ impl GifExportPlan {
             GifRepeat::Finite(count) => encoder.set_repeat(Repeat::Finite(count)),
         }
         .map_err(|error| gif_error(&flags, error))?;
-        let indices = match colors {
-            ColorMapping::Monochrome(_) => {
-                let mut indices = Vec::new();
-                indices
-                    .try_reserve_exact(pixel_count(self.width, self.height)?)
-                    .map_err(|_| ContractError::ResourceLimitExceeded)?;
-                indices
-            }
-            ColorMapping::Source => Vec::new(),
+        let planes = match &colors {
+            ColorMapping::Monochrome(palette) => Some(IndexPlanes::new(
+                pixel_count(self.width, self.height)?,
+                palette.transparent(),
+            )?),
+            ColorMapping::Source => None,
         };
         Ok(GifStreamEncoder {
             encoder,
@@ -135,7 +163,8 @@ impl GifExportPlan {
             width: self.width,
             height: self.height,
             colors,
-            indices,
+            frames: self.frames,
+            planes,
         })
     }
 
@@ -180,25 +209,32 @@ enum ColorMapping {
     Source,
 }
 
-/// Incremental GIF encoder that owns its sink and writes one full-canvas frame per call.
+/// Incremental GIF encoder that owns its sink and writes one frame per call.
 ///
-/// Invariants: every frame is exactly `width * height` RGBA8 pixels; the canvas never changes
-/// between frames; frames use disposal `Keep`, so each one replaces the whole canvas. Dropping an
-/// unfinished encoder discards the stream; callers must also discard bytes already written.
+/// Invariants: every call supplies exactly `width * height` RGBA8 pixels; the canvas never
+/// changes between frames; frames use disposal `Keep`. A global-palette stream retains the index
+/// plane of the previous frame and one scratch plane, each `width * height` bytes, so every
+/// frame after the first can store only its changed region under [`GifFrames::Changed`]; the
+/// composited canvas after each frame equals that frame's full index plane. Per-frame palettes
+/// retain nothing between frames. Dropping an unfinished encoder discards the stream; callers
+/// must also discard bytes already written.
 pub struct GifStreamEncoder<W: Write + 'static> {
     encoder: gif::Encoder<CountedWriter<W>>,
     flags: Arc<WriteFlags>,
     width: u16,
     height: u16,
     colors: ColorMapping,
-    indices: Vec<u8>,
+    frames: GifFrames,
+    planes: Option<IndexPlanes>,
 }
 
 impl<W: Write + 'static> GifStreamEncoder<W> {
     /// Encodes one frame of opaque RGBA8 pixels shown for `delay_centiseconds`.
     ///
     /// Source-colour frames are quantised in place, so `rgba` may be rewritten; monochrome frames
-    /// are left unchanged. Alpha is ignored.
+    /// are left unchanged. Alpha is ignored. Under [`GifFrames::Changed`] the frame is cropped to
+    /// the pixels whose palette index differs from the previous frame, but it is always written,
+    /// so the stream holds one frame per call.
     ///
     /// # Errors
     ///
@@ -222,33 +258,25 @@ impl<W: Write + 'static> GifStreamEncoder<W> {
             width,
             height,
             colors,
-            indices,
+            frames,
+            planes,
         } = self;
-        let result = match colors {
-            ColorMapping::Monochrome(palette) => {
-                indices.clear();
-                for pixel in rgba.chunks_exact(4) {
-                    indices.push(palette.index_of([pixel[0], pixel[1], pixel[2]])?);
-                }
-                let frame = Frame {
-                    width: *width,
-                    height: *height,
-                    delay: delay_centiseconds,
-                    dispose: DisposalMethod::Keep,
-                    buffer: Cow::Borrowed(indices.as_slice()),
-                    ..Frame::default()
-                };
-                encoder.write_frame(&frame)
-            }
-            ColorMapping::Source => {
-                let mut frame =
-                    Frame::from_rgba_speed(*width, *height, rgba, SOURCE_QUANTIZATION_SPEED);
-                frame.delay = delay_centiseconds;
-                frame.dispose = DisposalMethod::Keep;
-                encoder.write_frame(&frame)
-            }
-        };
-        result.map_err(|error| gif_error(flags, error))
+        if let (ColorMapping::Monochrome(palette), Some(planes)) = (&*colors, planes.as_mut()) {
+            planes.map(rgba, |pixel| palette.index_of(pixel))?;
+            return planes.write(
+                encoder,
+                flags,
+                (*width, *height),
+                *frames,
+                delay_centiseconds,
+            );
+        }
+        let mut frame = Frame::from_rgba_speed(*width, *height, rgba, SOURCE_QUANTIZATION_SPEED);
+        frame.delay = delay_centiseconds;
+        frame.dispose = DisposalMethod::Keep;
+        encoder
+            .write_frame(&frame)
+            .map_err(|error| gif_error(flags, error))
     }
 
     /// Writes the trailer and flushes the sink, so a flush failure cannot look like success.
@@ -278,14 +306,215 @@ impl<W: Write + 'static> GifStreamEncoder<W> {
     }
 }
 
-/// The monochrome global palette and its projection rule. Both endpoints are exact entries, and
-/// every other colour maps to the entry nearest its projection on the background-to-foreground line.
+/// The index planes of a global-palette stream: the previous frame, the frame being written and
+/// a scratch plane for the cropped frame data.
+///
+/// Invariants: `previous` and `current` are either empty or exactly one canvas; `previous` holds
+/// the last written frame once `has_previous` is set; `transparent` is never a mapped index.
+#[derive(Debug)]
+struct IndexPlanes {
+    previous: Vec<u8>,
+    current: Vec<u8>,
+    delta: Vec<u8>,
+    has_previous: bool,
+    transparent: u8,
+}
+
+/// The canvas rectangle a frame stores.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Region {
+    left: u16,
+    top: u16,
+    width: u16,
+    height: u16,
+}
+
+impl IndexPlanes {
+    fn new(pixels: usize, transparent: u8) -> Result<Self, ContractError> {
+        let plane = || {
+            let mut plane = Vec::new();
+            plane
+                .try_reserve_exact(pixels)
+                .map_err(|_| ContractError::ResourceLimitExceeded)?;
+            Ok::<_, ContractError>(plane)
+        };
+        Ok(Self {
+            previous: plane()?,
+            current: plane()?,
+            delta: Vec::new(),
+            has_previous: false,
+            transparent,
+        })
+    }
+
+    fn map(
+        &mut self,
+        rgba: &[u8],
+        mut index_of: impl FnMut([u8; 3]) -> Result<u8, ContractError>,
+    ) -> Result<(), ContractError> {
+        self.current.clear();
+        for pixel in rgba.chunks_exact(4) {
+            self.current.push(index_of([pixel[0], pixel[1], pixel[2]])?);
+        }
+        Ok(())
+    }
+
+    /// Bounding box of indices that differ between `current` and `previous`, or `None`.
+    fn changed_region(&self, width: u16) -> Result<Option<Region>, ContractError> {
+        let columns = usize::from(width);
+        let mut first_row = None;
+        let mut last_row = 0_usize;
+        let mut left = usize::MAX;
+        let mut right = 0_usize;
+        let rows = self
+            .current
+            .chunks_exact(columns)
+            .zip(self.previous.chunks_exact(columns));
+        for (row, (now, before)) in rows.enumerate() {
+            if now == before {
+                continue;
+            }
+            let first = now.iter().zip(before).position(|(a, b)| a != b);
+            let last = now.iter().zip(before).rposition(|(a, b)| a != b);
+            if let (Some(first), Some(last)) = (first, last) {
+                first_row.get_or_insert(row);
+                last_row = row;
+                left = left.min(first);
+                right = right.max(last);
+            }
+        }
+        let Some(top) = first_row else {
+            return Ok(None);
+        };
+        let span = |start: usize, end: usize| {
+            end.checked_sub(start)
+                .and_then(|length| length.checked_add(1))
+                .and_then(|length| u16::try_from(length).ok())
+                .ok_or(ContractError::ArithmeticOverflow)
+        };
+        let corner =
+            |value: usize| u16::try_from(value).map_err(|_| ContractError::ArithmeticOverflow);
+        Ok(Some(Region {
+            left: corner(left)?,
+            top: corner(top)?,
+            width: span(left, right)?,
+            height: span(top, last_row)?,
+        }))
+    }
+
+    /// Fills `delta` with the region's indices, unchanged pixels replaced by the transparent index.
+    fn crop(&mut self, region: Region, canvas_width: u16) -> Result<(), ExportError> {
+        let columns = usize::from(canvas_width);
+        let (left, width) = (usize::from(region.left), usize::from(region.width));
+        self.delta.clear();
+        self.delta
+            .try_reserve(width.saturating_mul(usize::from(region.height)))
+            .map_err(|_| ContractError::ResourceLimitExceeded)?;
+        let top = usize::from(region.top);
+        let rows = usize::from(region.height);
+        for row in top..top.saturating_add(rows) {
+            let start = row
+                .checked_mul(columns)
+                .and_then(|offset| offset.checked_add(left))
+                .ok_or(ContractError::ArithmeticOverflow)?;
+            let end = start
+                .checked_add(width)
+                .ok_or(ContractError::ArithmeticOverflow)?;
+            let now = self
+                .current
+                .get(start..end)
+                .ok_or(ContractError::InvalidDimensions)?;
+            let before = self
+                .previous
+                .get(start..end)
+                .ok_or(ContractError::InvalidDimensions)?;
+            self.delta
+                .extend(now.iter().zip(before).map(|(now, before)| {
+                    if now == before {
+                        self.transparent
+                    } else {
+                        *now
+                    }
+                }));
+        }
+        Ok(())
+    }
+
+    /// Fills `delta` with the cropped frame data and returns its region. An unchanged frame is
+    /// one transparent pixel at the origin.
+    fn delta_region(&mut self, width: u16) -> Result<Region, ExportError> {
+        if let Some(region) = self.changed_region(width)? {
+            self.crop(region, width)?;
+            return Ok(region);
+        }
+        self.delta.clear();
+        self.delta
+            .try_reserve(1)
+            .map_err(|_| ContractError::ResourceLimitExceeded)?;
+        self.delta.push(self.transparent);
+        Ok(Region {
+            left: 0,
+            top: 0,
+            width: 1,
+            height: 1,
+        })
+    }
+
+    /// Writes `current` as the next frame, then retains it as the previous plane.
+    fn write<W: Write>(
+        &mut self,
+        encoder: &mut gif::Encoder<CountedWriter<W>>,
+        flags: &WriteFlags,
+        (width, height): (u16, u16),
+        frames: GifFrames,
+        delay: u16,
+    ) -> Result<(), ExportError> {
+        let region = if frames == GifFrames::Changed && self.has_previous {
+            Some(self.delta_region(width)?)
+        } else {
+            None
+        };
+        let frame = match region {
+            Some(region) => Frame {
+                left: region.left,
+                top: region.top,
+                width: region.width,
+                height: region.height,
+                delay,
+                dispose: DisposalMethod::Keep,
+                transparent: Some(self.transparent),
+                buffer: Cow::Borrowed(self.delta.as_slice()),
+                ..Frame::default()
+            },
+            None => Frame {
+                width,
+                height,
+                delay,
+                dispose: DisposalMethod::Keep,
+                buffer: Cow::Borrowed(self.current.as_slice()),
+                ..Frame::default()
+            },
+        };
+        encoder
+            .write_frame(&frame)
+            .map_err(|error| gif_error(flags, error))?;
+        std::mem::swap(&mut self.previous, &mut self.current);
+        self.has_previous = true;
+        Ok(())
+    }
+}
+
+/// The monochrome global palette and its projection rule. Both endpoints are exact ramp entries,
+/// and every other colour maps to the ramp entry nearest its projection on the
+/// background-to-foreground line. The entry after the ramp is the reserved transparent index; it
+/// is never produced by [`MonochromePalette::index_of`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct MonochromePalette {
     background: [i64; 3],
     span: [i64; 3],
     span_squared: i64,
     steps: i64,
+    transparent: u8,
     table: Vec<u8>,
 }
 
@@ -310,9 +539,10 @@ impl MonochromePalette {
         };
         let steps = i64::try_from(entries.saturating_sub(1))
             .map_err(|_| ContractError::ArithmeticOverflow)?;
+        let transparent = u8::try_from(entries).map_err(|_| ContractError::ArithmeticOverflow)?;
         let mut table = Vec::new();
         table
-            .try_reserve_exact(entries * 3)
+            .try_reserve_exact((entries + 1) * 3)
             .map_err(|_| ContractError::ResourceLimitExceeded)?;
         for index in 0..entries {
             let index = i64::try_from(index).map_err(|_| ContractError::ArithmeticOverflow)?;
@@ -331,17 +561,25 @@ impl MonochromePalette {
                 table.push(u8::try_from(value).map_err(|_| ContractError::ArithmeticOverflow)?);
             }
         }
+        for channel in background {
+            table.push(u8::try_from(channel).map_err(|_| ContractError::ArithmeticOverflow)?);
+        }
         Ok(Self {
             background,
             span,
             span_squared,
             steps,
+            transparent,
             table,
         })
     }
 
     fn table(&self) -> &[u8] {
         &self.table
+    }
+
+    const fn transparent(&self) -> u8 {
+        self.transparent
     }
 
     fn index_of(&self, pixel: [u8; 3]) -> Result<u8, ContractError> {
@@ -428,14 +666,44 @@ mod tests {
         frames: Vec<(Vec<u8>, u16)>,
     }
 
-    fn decode(bytes: &[u8]) -> Decoded {
+    struct RawFrame {
+        region: Region,
+        transparent: Option<u8>,
+        indices: Vec<u8>,
+        delay: u16,
+    }
+
+    fn open(bytes: &[u8]) -> gif::Decoder<Cursor<Vec<u8>>> {
         let mut options = gif::DecodeOptions::new();
         options.set_color_output(gif::ColorOutput::RGBA);
-        let mut decoder = options.read_info(Cursor::new(bytes.to_vec())).unwrap();
+        options.read_info(Cursor::new(bytes.to_vec())).unwrap()
+    }
+
+    /// Decodes with compositing: every frame is pasted over the previous canvas, skipping
+    /// transparent pixels, so each returned frame is a full canvas of RGBA pixels.
+    fn decode(bytes: &[u8]) -> Decoded {
+        let mut decoder = open(bytes);
         let (width, height, repeat) = (decoder.width(), decoder.height(), decoder.repeat());
+        let columns = usize::from(width);
+        let mut canvas = vec![0_u8; columns * usize::from(height) * 4];
         let mut frames = Vec::new();
         while let Some(frame) = decoder.read_next_frame().unwrap() {
-            frames.push((frame.buffer.to_vec(), frame.delay));
+            for (row, source) in frame
+                .buffer
+                .chunks_exact(usize::from(frame.width) * 4)
+                .enumerate()
+            {
+                for (column, pixel) in source.chunks_exact(4).enumerate() {
+                    if pixel[3] != 0 {
+                        let at = ((usize::from(frame.top) + row) * columns
+                            + usize::from(frame.left)
+                            + column)
+                            * 4;
+                        canvas[at..at + 4].copy_from_slice(pixel);
+                    }
+                }
+            }
+            frames.push((canvas.clone(), frame.delay));
         }
         Decoded {
             width,
@@ -443,6 +711,27 @@ mod tests {
             repeat,
             frames,
         }
+    }
+
+    fn decode_raw(bytes: &[u8]) -> Vec<RawFrame> {
+        let mut options = gif::DecodeOptions::new();
+        options.set_color_output(gif::ColorOutput::Indexed);
+        let mut decoder = options.read_info(Cursor::new(bytes.to_vec())).unwrap();
+        let mut frames = Vec::new();
+        while let Some(frame) = decoder.read_next_frame().unwrap() {
+            frames.push(RawFrame {
+                region: Region {
+                    left: frame.left,
+                    top: frame.top,
+                    width: frame.width,
+                    height: frame.height,
+                },
+                transparent: frame.transparent,
+                indices: frame.buffer.to_vec(),
+                delay: frame.delay,
+            });
+        }
+        frames
     }
 
     fn netscape_block(repeat: Repeat) -> Vec<u8> {
@@ -528,7 +817,8 @@ mod tests {
     #[test]
     fn equal_endpoints_use_a_single_entry_palette() {
         let palette = MonochromePalette::new([9, 8, 7], [9, 8, 7]).unwrap();
-        assert_eq!(palette.table(), &[9, 8, 7]);
+        assert_eq!(palette.table(), &[9, 8, 7, 9, 8, 7]);
+        assert_eq!(palette.transparent(), 1);
         assert_eq!(palette.index_of([200, 1, 3]).unwrap(), 0);
         let bytes = encode(
             plan(2, 1, GifRepeat::Finite(0), monochrome([9, 8, 7], [9, 8, 7])),
@@ -542,16 +832,26 @@ mod tests {
     fn palette_interpolates_and_projects_to_the_nearest_entry() {
         let palette = MonochromePalette::new([0, 0, 0], [255, 128, 0]).unwrap();
         assert_eq!(palette.table().len(), 256 * 3);
+        assert_eq!(palette.transparent(), 255);
         assert_eq!(&palette.table()[..3], &[0, 0, 0]);
-        assert_eq!(&palette.table()[255 * 3..], &[255, 128, 0]);
+        assert_eq!(&palette.table()[254 * 3..255 * 3], &[255, 128, 0]);
         assert_eq!(palette.index_of([0, 0, 0]).unwrap(), 0);
-        assert_eq!(palette.index_of([255, 128, 0]).unwrap(), 255);
-        assert_eq!(palette.index_of([128, 64, 0]).unwrap(), 128);
-        assert_eq!(palette.index_of([255, 0, 255]).unwrap(), 204);
+        assert_eq!(palette.index_of([255, 128, 0]).unwrap(), 254);
+        assert_eq!(palette.index_of([128, 64, 0]).unwrap(), 127);
+        assert_eq!(palette.index_of([255, 0, 255]).unwrap(), 203);
         assert_eq!(palette.index_of([0, 255, 0]).unwrap(), 102);
         let mid_index = palette.index_of([128, 64, 0]).unwrap();
         let entry = &palette.table()[usize::from(mid_index) * 3..][..3];
-        assert_eq!(entry, [128, 64, 0]);
+        assert!(entry[0].abs_diff(128) <= 1 && entry[1].abs_diff(64) <= 1 && entry[2] == 0);
+    }
+
+    #[test]
+    fn no_pixel_maps_to_the_transparent_index() {
+        let palette = MonochromePalette::new([0, 0, 0], [255, 255, 255]).unwrap();
+        for value in 0..=255_u8 {
+            assert!(palette.index_of([value, value, value]).unwrap() < palette.transparent());
+        }
+        assert_eq!(palette.index_of([255, 255, 255]).unwrap(), 254);
     }
 
     #[test]
@@ -667,6 +967,262 @@ mod tests {
         let result = encode(small, &frames);
         assert!(matches!(
             result,
+            Err(ExportError::Contract(ContractError::ResourceLimitExceeded))
+        ));
+    }
+
+    const WIDTH: u16 = 16;
+    const HEIGHT: u16 = 12;
+    const CANVAS_DELAYS: [u16; 5] = [3, 7, 11, 2, 40];
+
+    fn canvas(shade: impl Fn(u16, u16) -> u8) -> Vec<u8> {
+        let mut pixels = Vec::new();
+        for y in 0..HEIGHT {
+            for x in 0..WIDTH {
+                let value = shade(x, y);
+                pixels.extend_from_slice(&[value, value, value, 255]);
+            }
+        }
+        pixels
+    }
+
+    fn background(x: u16, y: u16) -> u8 {
+        u8::try_from(30 + (x * 7 + y * 3) % 50).unwrap()
+    }
+
+    fn animation(frame: impl Fn(usize, u16, u16) -> u8) -> Vec<(Vec<u8>, u16)> {
+        CANVAS_DELAYS
+            .iter()
+            .enumerate()
+            .map(|(index, delay)| (canvas(|x, y| frame(index, x, y)), *delay))
+            .collect()
+    }
+
+    fn moving_block() -> Vec<(Vec<u8>, u16)> {
+        animation(|index, x, y| {
+            let left = u16::try_from(index).unwrap() * 2;
+            if (left..left + 4).contains(&x) && (4..7).contains(&y) {
+                220
+            } else {
+                background(x, y)
+            }
+        })
+    }
+
+    fn fully_static() -> Vec<(Vec<u8>, u16)> {
+        animation(|_, x, y| background(x, y))
+    }
+
+    fn every_pixel_changes() -> Vec<(Vec<u8>, u16)> {
+        animation(|index, x, y| {
+            let base = usize::from(x * 5 + y * 11) + index * 60;
+            u8::try_from(base % 256).unwrap()
+        })
+    }
+
+    fn corner_changes() -> Vec<(Vec<u8>, u16)> {
+        animation(|index, x, y| match (index, x, y) {
+            (2, 15, 11) | (3, 0, 0) => 250,
+            _ => background(x, y),
+        })
+    }
+
+    fn greys() -> GifColors {
+        monochrome([0, 0, 0], [255, 255, 255])
+    }
+
+    fn encode_canvas(frames: GifFrames, animation: &[(Vec<u8>, u16)]) -> Vec<u8> {
+        let plan = plan(WIDTH.into(), HEIGHT.into(), GifRepeat::Infinite, greys());
+        encode(plan.with_frames(frames), animation).unwrap()
+    }
+
+    #[test]
+    fn changed_frames_composite_to_the_same_pixels_as_full_frames() {
+        let cases = [
+            ("moving block", moving_block()),
+            ("fully static", fully_static()),
+            ("every pixel changes", every_pixel_changes()),
+            ("corner pixel", corner_changes()),
+        ];
+        for (name, animation) in cases {
+            let full = decode(&encode_canvas(GifFrames::Full, &animation));
+            let changed = decode(&encode_canvas(GifFrames::Changed, &animation));
+            assert_eq!(full.frames.len(), animation.len(), "{name}");
+            assert_eq!(changed.frames.len(), animation.len(), "{name}");
+            for (index, (full, changed)) in full.frames.iter().zip(&changed.frames).enumerate() {
+                assert_eq!(full, changed, "{name}: frame {index}");
+                assert_eq!(full.1, CANVAS_DELAYS[index], "{name}: delay {index}");
+                assert!(
+                    full.0.chunks_exact(4).all(|pixel| pixel[3] == 255),
+                    "{name}"
+                );
+            }
+            assert_eq!(changed.repeat, Repeat::Infinite, "{name}");
+            assert_eq!((changed.width, changed.height), (WIDTH, HEIGHT), "{name}");
+        }
+    }
+
+    #[test]
+    fn changed_frames_are_smaller_when_little_changes() {
+        for animation in [moving_block(), fully_static(), corner_changes()] {
+            let full = encode_canvas(GifFrames::Full, &animation);
+            let changed = encode_canvas(GifFrames::Changed, &animation);
+            assert!(
+                changed.len() < full.len(),
+                "{} !< {}",
+                changed.len(),
+                full.len()
+            );
+        }
+    }
+
+    #[test]
+    fn changed_frame_regions_follow_the_changed_indices() {
+        let transparent = Some(255);
+        let whole = Region {
+            left: 0,
+            top: 0,
+            width: WIDTH,
+            height: HEIGHT,
+        };
+        let block = decode_raw(&encode_canvas(GifFrames::Changed, &moving_block()));
+        assert_eq!(block[0].region, whole);
+        assert_eq!(block[0].transparent, None);
+        let moved = Region {
+            left: 0,
+            top: 4,
+            width: 6,
+            height: 3,
+        };
+        assert_eq!(block[1].region, moved);
+        assert_eq!(block[1].transparent, transparent);
+        assert_eq!(block[1].indices.len(), 18);
+        assert!(block[1].indices.contains(&255));
+
+        let still = decode_raw(&encode_canvas(GifFrames::Changed, &fully_static()));
+        assert_eq!(still.len(), CANVAS_DELAYS.len());
+        for (frame, delay) in still.iter().zip(CANVAS_DELAYS).skip(1) {
+            let single = Region {
+                left: 0,
+                top: 0,
+                width: 1,
+                height: 1,
+            };
+            assert_eq!(frame.region, single);
+            assert_eq!(frame.indices, [255]);
+            assert_eq!(frame.transparent, transparent);
+            assert_eq!(frame.delay, delay);
+        }
+
+        let every = decode_raw(&encode_canvas(GifFrames::Changed, &every_pixel_changes()));
+        for frame in &every[1..] {
+            assert_eq!(frame.region, whole);
+            assert!(!frame.indices.contains(&255));
+        }
+
+        let corner = decode_raw(&encode_canvas(GifFrames::Changed, &corner_changes()));
+        let last = Region {
+            left: WIDTH - 1,
+            top: HEIGHT - 1,
+            width: 1,
+            height: 1,
+        };
+        assert_eq!(corner[1].region.width, 1);
+        assert_eq!(corner[1].indices, [255]);
+        assert_eq!(corner[2].region, last);
+        assert_eq!(corner[2].indices.len(), 1);
+        assert_ne!(corner[2].indices[0], 255);
+        assert_eq!(corner[3].region, whole);
+        assert_eq!(
+            corner[3]
+                .indices
+                .iter()
+                .filter(|index| **index != 255)
+                .count(),
+            2
+        );
+        assert_eq!(corner[4].region.width, 1);
+        assert_eq!((corner[4].region.left, corner[4].region.top), (0, 0));
+    }
+
+    #[test]
+    fn full_frames_cover_the_canvas_without_transparency() {
+        let raw = decode_raw(&encode_canvas(GifFrames::Full, &moving_block()));
+        for frame in &raw {
+            assert_eq!(frame.region.width, WIDTH);
+            assert_eq!(frame.region.height, HEIGHT);
+            assert_eq!(frame.transparent, None);
+            assert!(!frame.indices.contains(&255));
+        }
+    }
+
+    #[test]
+    fn per_frame_palettes_ignore_the_changed_policy() {
+        let animation = moving_block();
+        let build = |frames| {
+            let plan = plan(
+                WIDTH.into(),
+                HEIGHT.into(),
+                GifRepeat::Infinite,
+                GifColors::Source,
+            );
+            encode(plan.with_frames(frames), &animation).unwrap()
+        };
+        assert_eq!(build(GifFrames::Changed), build(GifFrames::Full));
+        let raw = decode_raw(&build(GifFrames::Changed));
+        assert!(raw.iter().all(|frame| frame.region.width == WIDTH));
+    }
+
+    #[test]
+    fn changed_streams_are_deterministic_and_default_to_changed() {
+        let animation = moving_block();
+        let first = encode_canvas(GifFrames::Changed, &animation);
+        assert_eq!(first, encode_canvas(GifFrames::Changed, &animation));
+        let default_plan = plan(WIDTH.into(), HEIGHT.into(), GifRepeat::Infinite, greys());
+        assert_eq!(encode(default_plan, &animation).unwrap(), first);
+        assert_eq!(GifFrames::default(), GifFrames::Changed);
+    }
+
+    #[test]
+    fn changed_frames_keep_the_loop_count() {
+        let animation = fully_static();
+        for repeat in [
+            GifRepeat::Finite(0),
+            GifRepeat::Finite(4),
+            GifRepeat::Infinite,
+        ] {
+            let bytes = encode(
+                plan(WIDTH.into(), HEIGHT.into(), repeat, greys()),
+                &animation,
+            )
+            .unwrap();
+            let expected = match repeat {
+                GifRepeat::Infinite => Repeat::Infinite,
+                GifRepeat::Finite(count) => Repeat::Finite(count),
+            };
+            assert_eq!(decode(&bytes).repeat, expected);
+        }
+    }
+
+    #[test]
+    fn changed_streams_stop_at_the_output_ceiling() {
+        let animation = moving_block();
+        let complete = encode_canvas(GifFrames::Changed, &animation);
+        let limited = |limit: u64| {
+            let plan = GifExportPlan::new(
+                WIDTH.into(),
+                HEIGHT.into(),
+                limit,
+                GifRepeat::Infinite,
+                greys(),
+            )
+            .unwrap();
+            encode(plan, &animation)
+        };
+        let exact = u64::try_from(complete.len()).unwrap();
+        assert_eq!(limited(exact).unwrap(), complete);
+        assert!(matches!(
+            limited(exact - 1),
             Err(ExportError::Contract(ContractError::ResourceLimitExceeded))
         ));
     }

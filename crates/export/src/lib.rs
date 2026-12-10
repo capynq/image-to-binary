@@ -11,7 +11,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use counting::{CountedWriter, WriteFlags};
 use image_to_binary_core::{Cancellation, ContractError, Generation};
 
-pub use gif::{GifColors, GifExportPlan, GifRepeat, GifStreamEncoder, SOURCE_QUANTIZATION_SPEED};
+pub use gif::{
+    GifColors, GifExportPlan, GifFrames, GifRepeat, GifStreamEncoder, SOURCE_QUANTIZATION_SPEED,
+};
 
 const MAX_ROW_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_BROWSER_CHUNK_BYTES: usize = 1024 * 1024;

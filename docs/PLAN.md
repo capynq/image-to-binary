@@ -2767,8 +2767,38 @@ Proposed commit title: `feat: encode only changed GIF regions`
 
 Completion checklist:
 
-- [ ] Delta frames implemented.
-- [ ] Round-trip equality and harness numbers recorded.
+- [x] Delta frames implemented.
+- [x] Round-trip equality and harness numbers recorded.
+
+Validation: `GifStreamEncoder` keeps the previous frame's index plane and one
+scratch plane (`width * height` bytes each) for global-palette streams.
+`GifFrames::{Full, Changed}` (default `Changed`, set with
+`GifExportPlan::with_frames`) picks the policy: frame 0 is full; each later
+frame is the bounding box of changed indices with unchanged pixels set to the
+reserved transparent index and disposal `Keep`; an unchanged frame is one
+transparent pixel at the origin that keeps its delay, so frame counts, delays
+and loop count are unchanged. Per-frame palettes (`GifColors::Source`) still
+write full frames until 10.5. The monochrome palette is now 255 ramp entries
+(background and foreground exact) plus the transparent index; equal endpoints
+give one ramp entry plus the transparent index. Updated tests: the decoder
+helper composites frames, and the palette tests expect 254 as the foreground
+index (was 255), index 127 for the half-way pixel (was 128), 203 for
+`[255, 0, 255]` (was 204), a 2-entry table for equal endpoints and the
+transparent entry after the ramp. New tests decode Changed and Full streams
+with compositing and require equal RGBA frames, delays and loop count for a
+moving block on a static background, a fully static animation, an
+every-pixel-changes animation and single-pixel corner changes; they also check
+frame regions, one-pixel unchanged frames, determinism, the output ceiling and
+that per-frame palettes ignore the policy. Monochrome `steady` (12) exports
+re-encoded Full against Changed: candle-flame 190,643 to 24,248 bytes,
+earth-spin 104,969 to 104,430, kitten-knight 624,687 to 290,970, race-horse
+56,994 to 34,905. The source-colour harness variants keep their 10.2 and 10.3
+sizes until 10.5 (`steady` candle-flame 1,522,283, earth-spin 715,237,
+kitten-knight 3,266,642, race-horse 383,451; `smooth` 1,565,611, 723,950,
+4,354,545, 405,111). The harness now also reports the change-heatmap size under
+each policy; dense, noisy heatmaps are not smaller with delta frames
+(earth-spin 207,916 against 190,435 bytes, kitten-knight 1,166,795 against
+1,077,988), so delta frames pay for sparse or cell-aligned change only.
 
 ### 10.5 Use one palette per source-colour GIF
 
