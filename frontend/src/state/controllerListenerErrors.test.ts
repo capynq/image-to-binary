@@ -44,7 +44,7 @@ describe('controller listener errors', () => {
     expect(controller.getSnapshot().settings.cellSize).toBe(20)
   })
 
-  it('a settings change keeps the stale artwork when a listener throws, and a replacement releases it once', async () => {
+  it('a settings change keeps the stale artwork when a listener throws, and a reset releases it once', async () => {
     const urls = countingUrls()
     const controller = createStudioController({
       adapter: createDemoProcessingAdapter({ urlApi: urls.api }),
@@ -66,6 +66,8 @@ describe('controller listener errors', () => {
     expect(controller.getSnapshot().preview?.url).toBe(previewUrl)
     armed = false
     await controller.preview()
+    expect(urls.revoked.filter((url) => url === previewUrl)).toHaveLength(0)
+    controller.reset()
     expect(urls.revoked.filter((url) => url === previewUrl)).toHaveLength(1)
   })
 

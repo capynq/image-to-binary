@@ -195,6 +195,7 @@ export function createAdapterWithAccumulator(
       url,
       width: pixels.width,
       height: pixels.height,
+      byteLength: blob.size,
       dispose(): void {
         if (!revoked) {
           revoked = true
@@ -266,6 +267,7 @@ export function createAdapterWithAccumulator(
       url: start.url,
       width: start.width,
       height: start.height,
+      byteLength: run.retainedBytes,
       frames: Object.freeze(encoded.map((artifact) => artifact.url)),
       dispose(): void {
         encoded.forEach((artifact) => artifact.dispose())

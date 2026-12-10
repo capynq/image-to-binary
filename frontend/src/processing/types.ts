@@ -184,11 +184,13 @@ export interface ImportedSource {
 /**
  * `url`, `width` and `height` describe the start frame. `frames` holds one object URL per frame in
  * frame order and is present only when the source is an animation; `dispose` revokes all of them.
+ * `byteLength` is the total encoded size of every frame; the result cache budgets by it.
  */
 export interface PreviewArtifact {
   readonly url: string
   readonly width: number
   readonly height: number
+  readonly byteLength: number
   readonly frames?: ReadonlyArray<string>
   dispose(): void
 }

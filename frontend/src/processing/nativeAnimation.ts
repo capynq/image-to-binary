@@ -71,6 +71,7 @@ export async function renderNativeAnimation(
     url: start.url,
     width: start.width,
     height: start.height,
+    byteLength: retainedBytes,
     frames: Object.freeze(encoded.map((frame) => frame.url)),
     dispose(): void {
       encoded.forEach((frame) => frame.revoke())

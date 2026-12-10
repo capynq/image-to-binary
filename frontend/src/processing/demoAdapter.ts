@@ -135,12 +135,14 @@ export function createDemoProcessingAdapter(options: DemoAdapterOptions = {}): P
         assertOperationActive(demoSession, context, guard)
         const chars = fixtureChars(settings.threshold)
         const svg = createDemoSvg(settings, chars)
-        const url = urlApi.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
+        const blob = new Blob([svg], { type: 'image/svg+xml' })
+        const url = urlApi.createObjectURL(blob)
         let disposed = false
         return {
           url,
           width: DEMO_CHARS[0].length * settings.cellSize,
           height: DEMO_CHARS.length * settings.cellSize,
+          byteLength: blob.size,
           dispose(): void {
             if (!disposed) {
               disposed = true

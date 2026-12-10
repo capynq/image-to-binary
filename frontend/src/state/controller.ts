@@ -22,6 +22,7 @@ import {
   sameSettings,
   validateSettings,
 } from '../processing/types'
+import { artworkCacheKey, createArtworkCache } from './artworkCache'
 
 export class StaleOperationError extends Error {
   constructor() {
@@ -41,6 +42,11 @@ export interface StudioController {
   readonly getSnapshot: () => StudioSnapshot
   loadDemo(): Promise<void>
   import(input: ImportInput): Promise<void>
+  /**
+   * Validates and applies `settings`, superseding any running operation. When the artwork for the
+   * accepted settings was already rendered for the current source, it is shown at once, with no
+   * adapter call; otherwise the displayed artwork turns stale until a render commits.
+   */
   updateSettings(settings: StudioSettings): void
   /**
    * Renders `kind` (default `artwork`) and publishes it only if the operation is still current.
@@ -131,7 +137,24 @@ export function createStudioController(options: StudioControllerOptions = {}): S
   let activeOperation: ActiveOperation | null = null
   let ownedImport: ImportedResult | null = null
   let readyExport: ExportArtifact | null = null
-  const artifacts: Record<PreviewKind, PreviewArtifact | null> = { artwork: null, original: null }
+  let originalArtifact: PreviewArtifact | null = null
+  const artworkCache = createArtworkCache()
+  const views = new WeakMap<PreviewArtifact, PreviewSnapshot>()
+  let sourceToken = 0
+
+  /** One frozen view per artifact, so re-showing an artifact reuses the same frame list. */
+  const viewOf = (artifact: PreviewArtifact): PreviewSnapshot => {
+    const known = views.get(artifact)
+    if (known !== undefined) return known
+    const view: PreviewSnapshot = Object.freeze({
+      url: artifact.url,
+      width: artifact.width,
+      height: artifact.height,
+      ...(artifact.frames === undefined ? {} : { frames: Object.freeze([...artifact.frames]) }),
+    })
+    views.set(artifact, view)
+    return view
+  }
 
   const getSnapshot = (): StudioSnapshot => snapshot
 
@@ -237,13 +260,13 @@ export function createStudioController(options: StudioControllerOptions = {}): S
   /** Swaps the source and clears every source-derived artifact in one commit. */
   const replaceOwned = (next: ImportedResult | null, patch: Partial<StudioSnapshot>): void => {
     const discards: Array<Disposable | null> = [
-      artifacts.artwork,
-      artifacts.original,
+      ...artworkCache.clear(),
+      originalArtifact,
       ownedImport,
       readyExport,
     ]
-    artifacts.artwork = null
-    artifacts.original = null
+    originalArtifact = null
+    sourceToken += 1
     ownedImport = next
     readyExport = null
     commit(
@@ -314,6 +337,7 @@ export function createStudioController(options: StudioControllerOptions = {}): S
       ? beginOperation('ready', 'preview', {}, [], true)
       : beginOperation('processing', 'preview')
     const { settings, settingsRevision } = snapshot
+    const cacheKey = artworkCacheKey(sourceToken, kind, settings)
     let artifact: PreviewArtifact
     try {
       artifact = await adapter.preview(
@@ -339,28 +363,19 @@ export function createStudioController(options: StudioControllerOptions = {}): S
       disposeQuietly(artifact)
       return
     }
-    const previous = artifacts[kind]
-    artifacts[kind] = artifact
+    const released: ReadonlyArray<PreviewArtifact | null> =
+      kind === 'artwork' ? artworkCache.present(cacheKey, artifact) : [originalArtifact]
+    if (kind === 'original') originalArtifact = artifact
     activeOperation = null
     commit(
       {
-        ...viewPatch(
-          kind,
-          Object.freeze({
-            url: artifact.url,
-            width: artifact.width,
-            height: artifact.height,
-            ...(artifact.frames === undefined
-              ? {}
-              : { frames: Object.freeze([...artifact.frames]) }),
-          }),
-        ),
+        ...viewPatch(kind, viewOf(artifact)),
         ...(kind === 'artwork' ? { previewRevision: settingsRevision } : {}),
         status: 'ready',
         progress: 1,
         artworkUpdating: false,
       },
-      [previous],
+      released,
     )
   }
 
@@ -485,12 +500,22 @@ export function createStudioController(options: StudioControllerOptions = {}): S
       }
       supersede()
       const changed = !sameSettings(snapshot.settings, settings)
+      const settingsRevision = changed ? snapshot.settingsRevision + 1 : snapshot.settingsRevision
       const discards: Array<Disposable | null> = [readyExport]
       readyExport = null
+      const key = artworkCacheKey(sourceToken, 'artwork', settings)
+      const cached =
+        ownedImport !== null && snapshot.previewRevision !== settingsRevision
+          ? artworkCache.peek(key)
+          : null
+      if (cached !== null) discards.push(...artworkCache.present(key, cached))
       commit(
         {
+          ...(cached === null
+            ? {}
+            : { preview: viewOf(cached), previewRevision: settingsRevision }),
           settings: cloneSettings(settings),
-          settingsRevision: changed ? snapshot.settingsRevision + 1 : snapshot.settingsRevision,
+          settingsRevision,
           generation: snapshot.generation + 1,
           status: ownedImport === null ? 'idle' : 'ready',
           importStage: null,

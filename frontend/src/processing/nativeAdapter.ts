@@ -504,6 +504,7 @@ async function artifactFor(
     url,
     width: pixels.width,
     height: pixels.height,
+    byteLength: blob.size,
     dispose(): void {
       if (!revoked) {
         revoked = true

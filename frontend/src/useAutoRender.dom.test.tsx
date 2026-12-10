@@ -182,7 +182,7 @@ describe('automatic render after edits', () => {
       changeCellSize(value)
       await advance(50)
     }
-    changeCellSize(12)
+    changeCellSize(13)
     expect(previews).toEqual([])
     await advance(AUTO_RENDER_DELAY_MS - 1)
     expect(previews).toEqual([])
@@ -191,6 +191,19 @@ describe('automatic render after edits', () => {
     await advance(2 * AUTO_RENDER_DELAY_MS)
     expect(previews).toHaveLength(1)
     expect(controller.getSnapshot().previewRevision).toBe(controller.getSnapshot().settingsRevision)
+  })
+
+  it('returns to an already rendered setting without arming or running a render', async () => {
+    const shown = controller.getSnapshot().preview
+    changeCellSize(9)
+    await advance(AUTO_RENDER_DELAY_MS)
+    expect(previews).toHaveLength(1)
+    changeCellSize(12)
+    expect(controller.getSnapshot().preview).toBe(shown)
+    expect(controller.getSnapshot().previewRevision).toBe(controller.getSnapshot().settingsRevision)
+    await advance(2 * AUTO_RENDER_DELAY_MS)
+    expect(previews).toHaveLength(1)
+    expect(container.querySelector('.artifact-frame')?.getAttribute('aria-busy')).not.toBe('true')
   })
 
   it('keeps the artwork on screen, status ready and no progress row during a quiet render', async () => {

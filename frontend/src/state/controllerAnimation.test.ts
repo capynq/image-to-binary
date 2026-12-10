@@ -42,6 +42,7 @@ function animatedAdapter(frameCount: number): FakeAdapter {
         url: urls[start] ?? '',
         width: 2,
         height: 1,
+        byteLength: frameCount,
         ...(frameCount > 1 ? { frames: urls } : {}),
         dispose: () => undefined,
       })

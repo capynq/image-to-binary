@@ -74,6 +74,7 @@ function countingAdapter(): {
         url,
         width: 4,
         height: 2,
+        byteLength: 8,
         dispose: () => {
           revoked.push(url)
         },
@@ -115,7 +116,7 @@ describe('controller paired previews', () => {
     expect(JSON.parse(JSON.stringify(snapshot))).toEqual(snapshot)
   })
 
-  it('keeps stale artwork on settings change and releases it once when replaced', async () => {
+  it('keeps stale artwork on settings change and retains it in the cache once replaced', async () => {
     const h = countingAdapter()
     const controller = createStudioController({ adapter: h.adapter })
     await controller.loadDemo()
@@ -158,9 +159,12 @@ describe('controller paired previews', () => {
     expect(controller.getSnapshot().settings.cellSize).toBe(15)
     expect(controller.getSnapshot().status).toBe('ready')
     await controller.preview()
-    expect(h.revoked).toEqual(['blob:artwork-2'])
+    expect(h.revoked).toEqual([])
     expect(controller.getSnapshot().preview?.url).toBe('blob:artwork-3')
     expect(controller.getSnapshot().previewRevision).toBe(2)
+    controller.reset()
+    expect(h.revoked.filter((url) => url === 'blob:artwork-2')).toHaveLength(1)
+    expect(h.revoked.filter((url) => url === 'blob:artwork-3')).toHaveLength(1)
   })
 
   it('retains the pair and source when a replacement import fails', async () => {
@@ -460,7 +464,9 @@ describe('stale artwork and quiet previews', () => {
     await controller.preview('artwork', { quiet: true })
     expect(controller.getSnapshot().previewRevision).toBe(controller.getSnapshot().settingsRevision)
     expect(controller.getSnapshot().artworkUpdating).toBe(false)
-    expect(h.revoked).toEqual(['blob:artwork-1'])
+    expect(h.revoked).toEqual([])
+    controller.reset()
+    expect(h.revoked.filter((url) => url === 'blob:artwork-1')).toHaveLength(1)
   })
 
   it('keeps the old artwork and surfaces the error when a quiet render fails', async () => {
