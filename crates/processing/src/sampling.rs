@@ -124,6 +124,35 @@ impl SampleGrid {
     pub const fn is_empty(&self) -> bool {
         self.cells.is_empty()
     }
+
+    /// Returns whether `other` has the same cell counts, sampling mode and source-cell sizes.
+    pub(crate) fn same_geometry(&self, other: &Self) -> bool {
+        self.width == other.width
+            && self.height == other.height
+            && self.sampling == other.sampling
+            && self.source_cell_width == other.source_cell_width
+            && self.source_cell_height == other.source_cell_height
+    }
+
+    #[cfg(test)]
+    pub(crate) fn from_cells(width: u32, height: u32, cells: Vec<SampleCell>) -> Self {
+        Self {
+            width,
+            height,
+            sampling: Sampling::Classic,
+            source_cell_width: MIN_CELL_SIZE,
+            source_cell_height: u32::from(MIN_CELL_SIZE),
+            cells,
+        }
+    }
+
+    pub(crate) fn cells(&self) -> &[SampleCell] {
+        &self.cells
+    }
+
+    pub(crate) fn cells_mut(&mut self) -> &mut [SampleCell] {
+        &mut self.cells
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

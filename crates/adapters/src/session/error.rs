@@ -174,7 +174,7 @@ pub enum SessionError {
     FrameTableReservation,
     /// A preview setting is outside its inclusive range.
     SettingOutOfRange {
-        /// Browser name of the setting, `cellSize` or `fontSize`.
+        /// Browser name of the setting, `cellSize`, `fontSize` or `steadiness`.
         setting: &'static str,
         /// Inclusive lower bound.
         min: u8,

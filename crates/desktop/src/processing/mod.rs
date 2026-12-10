@@ -17,7 +17,7 @@ mod jobs;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use image_to_binary_adapters::session::args;
-use image_to_binary_adapters::session::args::{BoolArg, StyleArgs, TextArg};
+use image_to_binary_adapters::session::args::{BoolArg, MotionArgs, StyleArgs, TextArg};
 use image_to_binary_adapters::session::{OutputKind, PreviewSettings, Session};
 use image_to_binary_core::Generation;
 use serde::Deserialize;
@@ -73,7 +73,8 @@ pub(crate) fn frame_argument(value: Option<&Value>) -> Result<usize, IpcError> {
 }
 
 /// Converts the settings object with the shared contract, checking sampling first, then cell
-/// size, font size and threshold, then mode, ramp and the render style.
+/// size, font size and threshold, then mode, ramp and the render style, then the optional
+/// `steadiness` (a missing or `null` value is `0`).
 ///
 /// # Errors
 ///
@@ -94,6 +95,9 @@ pub(crate) fn settings_argument(value: Option<&Value>) -> Result<PreviewSettings
             color_mode: text_argument(field("colorMode")),
             contrast: optional_number(field("contrast")),
             invert: bool_argument(field("invert")),
+        },
+        MotionArgs {
+            steadiness: optional_number(field("steadiness")),
         },
     )
     .map_err(IpcError::from)
@@ -592,6 +596,38 @@ mod tests {
             settings_argument(None).unwrap_err().message(),
             "sampling must be a string"
         );
+    }
+
+    #[test]
+    fn steadiness_reaches_the_shared_contract_over_ipc() {
+        let mut value = settings_json(json!(5), json!(10), json!(128), json!("classic"));
+        assert!(settings_argument(Some(&value))
+            .unwrap()
+            .temporal()
+            .is_identity());
+        value["steadiness"] = Value::Null;
+        assert!(settings_argument(Some(&value))
+            .unwrap()
+            .temporal()
+            .is_identity());
+        value["steadiness"] = json!(12);
+        assert_eq!(
+            settings_argument(Some(&value))
+                .unwrap()
+                .temporal()
+                .steadiness(),
+            12
+        );
+        value["steadiness"] = json!(65);
+        let error = settings_argument(Some(&value)).unwrap_err();
+        assert_eq!(error.message(), "steadiness must be between 0 and 64");
+        for wrong in [json!(-1), json!(1.5), json!("12")] {
+            value["steadiness"] = wrong;
+            assert_eq!(
+                settings_argument(Some(&value)).unwrap_err().message(),
+                "steadiness must be a non-negative safe integer"
+            );
+        }
     }
 
     #[test]

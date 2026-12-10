@@ -4,6 +4,11 @@
 //! performs that stage's non-interruptible setup and no next-stage work. A GIF export stays in
 //! `Encoding` for every frame: it samples, renders and encodes one frame at a time, so its progress
 //! counts frames rather than grid rows.
+//!
+//! An animation read through a temporal filter first spends its budget in `Tracking`, which reports
+//! as [`Stage::Sampling`] and counts completed track frames out of all frames. A preview or raster
+//! export continues once the track holds its frame; a GIF export continues once the track holds
+//! every frame and then encodes the stable grids instead of sampling.
 
 use std::mem;
 use std::sync::Arc;
@@ -16,6 +21,7 @@ use image_to_binary_processing::{
 
 use super::error::{JobKind, SessionError};
 use super::limits::EXPORT_LIMITS;
+use super::track::{TrackKey, TrackSlot};
 use super::FrameSlot;
 use crate::{ArtworkGifTask, ArtworkPngTask, ArtworkTextTask, PngTaskError};
 
@@ -25,7 +31,8 @@ use crate::{ArtworkGifTask, ArtworkPngTask, ArtworkTextTask, PngTaskError};
 pub enum Stage {
     /// No job is held.
     Idle,
-    /// Sampling the source grid; progress counts cells or source pixels.
+    /// Sampling the source grid; progress counts cells or source pixels. While an animation
+    /// builds its temporal track, progress counts completed track frames out of all frames.
     Sampling,
     /// Rendering a preview; progress counts output pixels.
     Preview,
@@ -55,6 +62,7 @@ pub enum OutputKind {
 #[derive(Debug)]
 pub(super) enum Phase {
     Sampling(Box<SamplingTask>, RenderOptions, JobKind, OutputKind),
+    Tracking(Box<Tracking>),
     Preview(Box<PreviewTask>),
     Ready(Box<PreviewTask>),
     Original(Box<OriginalPreviewTask>),
@@ -67,7 +75,7 @@ pub(super) enum Phase {
 impl Phase {
     pub(super) fn stage(&self) -> Stage {
         match self {
-            Self::Sampling(..) => Stage::Sampling,
+            Self::Sampling(..) | Self::Tracking(_) => Stage::Sampling,
             Self::Preview(_) | Self::Original(_) => Stage::Preview,
             Self::Encoding(_) => Stage::Encoding,
             Self::Ready(_) | Self::OriginalReady(_) | Self::ExportReady(_) => Stage::Ready,
@@ -78,6 +86,7 @@ impl Phase {
     pub(super) fn progress(&self) -> (u64, u64) {
         match self {
             Self::Sampling(task, ..) => (task.progress().completed(), task.progress().total()),
+            Self::Tracking(tracking) => (tracking.completed, tracking.total),
             Self::Preview(task) | Self::Ready(task) => {
                 (task.progress().completed(), task.progress().total())
             }
@@ -89,6 +98,41 @@ impl Phase {
             }
             Self::Failed(_) => (0, 0),
         }
+    }
+}
+
+/// What a job does once its temporal track holds the frames it needs.
+#[derive(Debug)]
+pub(super) enum TrackPurpose {
+    /// Render the job's frame as a preview or raster export.
+    Frame(RenderOptions, JobKind, OutputKind),
+    /// Encode every frame of a GIF from the stable grids.
+    Gif(Box<GifExport>),
+}
+
+/// A job waiting for its temporal track. `completed` and `total` snapshot the track's frame count
+/// at the last advance, because the track itself belongs to the session.
+#[derive(Debug)]
+pub(super) struct Tracking {
+    key: TrackKey,
+    purpose: TrackPurpose,
+    completed: u64,
+    total: u64,
+}
+
+impl Tracking {
+    pub(super) fn new(
+        key: TrackKey,
+        purpose: TrackPurpose,
+        completed: usize,
+        total: usize,
+    ) -> Result<Self, SessionError> {
+        Ok(Self {
+            key,
+            purpose,
+            completed: u64::try_from(completed).map_err(|_| ContractError::ArithmeticOverflow)?,
+            total: u64::try_from(total).map_err(|_| ContractError::ArithmeticOverflow)?,
+        })
     }
 }
 
@@ -178,11 +222,13 @@ pub(super) struct FrameSampling {
 
 /// A GIF export across all frames. It holds the frame's sampling task only while that frame
 /// samples, and the frame's grid only while it renders; both are released before the next frame.
+/// Behind a temporal filter it holds the track's stable grids instead and never samples.
 #[derive(Debug)]
 pub(super) struct GifExport {
     task: ArtworkGifTask,
     frame: FrameSampling,
     sampling: Option<Box<SamplingTask>>,
+    stable: Vec<Arc<SampleGrid>>,
 }
 
 impl GifExport {
@@ -191,7 +237,13 @@ impl GifExport {
             task,
             frame,
             sampling: None,
+            stable: Vec::new(),
         }
+    }
+
+    /// Switches the export to read `grids`, one per frame in order, instead of sampling.
+    pub(super) fn use_stable(&mut self, grids: Vec<Arc<SampleGrid>>) {
+        self.stable = grids;
     }
 
     /// Spends `budget` on the awaited frame: its sampling when no grid is held yet, otherwise
@@ -208,6 +260,18 @@ impl GifExport {
         }
         let index = self.task.frame_index();
         let count = frames.len();
+        if !self.stable.is_empty() {
+            let grid =
+                self.stable
+                    .get(index)
+                    .map(Arc::clone)
+                    .ok_or(SessionError::FrameOutOfRange {
+                        frame: index,
+                        count,
+                    })?;
+            self.task.begin_frame(generation, grid)?;
+            return Ok(self.task.progress());
+        }
         let slot = frames.get_mut(index).ok_or(SessionError::FrameOutOfRange {
             frame: index,
             count,
@@ -281,7 +345,7 @@ pub(super) fn export_phase(
     Ok(Phase::Encoding(Box::new(ExportTask::Raster(task))))
 }
 
-fn sampled_phase(
+pub(super) fn sampled_phase(
     grid: Arc<SampleGrid>,
     renderer: &mut Renderer,
     options: RenderOptions,
@@ -319,6 +383,39 @@ fn step_sampling(
             }
         }
         Err(error) => Phase::Failed(error.into()),
+    }
+}
+
+fn step_tracking(
+    mut tracking: Box<Tracking>,
+    frames: &[FrameSlot],
+    track: &mut TrackSlot,
+    renderer: &mut Renderer,
+    (generation, frame, budget): (Generation, usize, u64),
+) -> Phase {
+    let goal = match tracking.purpose {
+        TrackPurpose::Frame(..) => frame.saturating_add(1),
+        TrackPurpose::Gif(_) => frames.len(),
+    };
+    let completed = match track.advance(tracking.key, frames, generation, budget, goal) {
+        Ok(completed) => completed,
+        Err(error) => return Phase::Failed(error),
+    };
+    tracking.completed = u64::try_from(completed).unwrap_or(u64::MAX);
+    if completed < goal {
+        return Phase::Tracking(tracking);
+    }
+    let Tracking { key, purpose, .. } = *tracking;
+    match purpose {
+        TrackPurpose::Frame(options, kind, output) => match track.grid(key, frame) {
+            Some(grid) => sampled_phase(grid, renderer, options, kind, output, generation)
+                .unwrap_or_else(Phase::Failed),
+            None => Phase::Failed(SessionError::Interrupted),
+        },
+        TrackPurpose::Gif(mut export) => {
+            export.use_stable(track.grids(key));
+            Phase::Encoding(Box::new(ExportTask::Gif(export)))
+        }
     }
 }
 
@@ -385,9 +482,11 @@ fn step_encoding(
 impl Job {
     /// Spends `budget` on the current stage. `frames` is the session's frame table; the job
     /// samples `frames[self.frame]`, and a GIF export moves `self.frame` as each frame completes.
+    /// `track` is the session's temporal track, read only by a `Tracking` job.
     pub(super) fn advance(
         &mut self,
         frames: &mut [FrameSlot],
+        track: &mut TrackSlot,
         renderer: &mut Renderer,
         budget: u64,
     ) -> Result<Stage, SessionError> {
@@ -409,6 +508,13 @@ impl Job {
                     count: frames.len(),
                 }),
             },
+            Phase::Tracking(tracking) => step_tracking(
+                tracking,
+                frames,
+                track,
+                renderer,
+                (generation, index, budget),
+            ),
             Phase::Preview(task) => step_preview(task, generation, budget),
             Phase::Original(task) => step_original(task, generation, budget),
             Phase::Encoding(task) => step_encoding(*task, frames, generation, budget),

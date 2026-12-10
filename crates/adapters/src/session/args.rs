@@ -6,9 +6,10 @@
 
 use image_to_binary_core::{
     Generation, Ramp, RenderMode, Sampling, MAX_CELL_SIZE, MAX_CONTRAST, MAX_FONT_SIZE,
-    MAX_RAMP_LENGTH, MAX_THRESHOLD, MIN_CELL_SIZE, MIN_CONTRAST, MIN_FONT_SIZE, MIN_THRESHOLD,
+    MAX_RAMP_LENGTH, MAX_STEADINESS, MAX_THRESHOLD, MIN_CELL_SIZE, MIN_CONTRAST, MIN_FONT_SIZE,
+    MIN_THRESHOLD,
 };
-use image_to_binary_processing::{ColorMode, RenderStyle, Rgb};
+use image_to_binary_processing::{ColorMode, RenderStyle, Rgb, TemporalFilter};
 
 use super::error::{ErrorCode, SessionError};
 use super::job::OutputKind;
@@ -203,6 +204,15 @@ impl Default for StyleArgs<'_> {
     }
 }
 
+/// Optional temporal arguments for animations, read after the render style. Every field
+/// defaults to absent, which selects the identity filter, so an empty `MotionArgs` reproduces
+/// the output of a source without temporal filtering.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MotionArgs {
+    /// Steadiness in colour levels as a JS number, or `None` for `0`. Non-numbers arrive as `NaN`.
+    pub steadiness: Option<f64>,
+}
+
 /// Validates preview settings in the browser's order: sampling first, then cell size, font size
 /// and threshold, each converted and range-checked before the next is read. Mode and ramp follow:
 /// the mode name, then the ramp, then the mode's sampling requirement.
@@ -233,19 +243,23 @@ pub fn preview_settings(
         mode,
         ramp,
         StyleArgs::default(),
+        MotionArgs::default(),
     )
 }
 
-/// Validates preview settings and the render style in one path. The style is checked after the
-/// mode and its sampling requirement, in this order: foreground, background, colour mode,
-/// contrast, invert. Each value is converted and range-checked before the next is read.
+/// Validates preview settings, the render style and the temporal arguments in one path. The style
+/// is checked after the mode and its sampling requirement, in this order: foreground, background,
+/// colour mode, contrast, invert. Each value is converted and range-checked before the next is
+/// read. The temporal arguments follow the style.
 ///
 /// # Errors
 ///
 /// Returns the errors of [`preview_settings`] and, for the style, `invalid_argument` for a
 /// non-string colour or colour mode, a non-integer contrast or a non-boolean invert, and
 /// `invalid_settings` for a malformed colour, an unknown colour mode or a contrast outside
-/// `MIN_CONTRAST..=MAX_CONTRAST`.
+/// `MIN_CONTRAST..=MAX_CONTRAST`, `invalid_argument` for a steadiness that is not a non-negative
+/// safe integer, and `invalid_settings` for one above `MAX_STEADINESS`.
+#[allow(clippy::too_many_arguments)]
 pub fn preview_settings_styled(
     cell_size: f64,
     font_size: f64,
@@ -254,6 +268,7 @@ pub fn preview_settings_styled(
     mode: TextArg<'_>,
     ramp: TextArg<'_>,
     style: StyleArgs<'_>,
+    motion: MotionArgs,
 ) -> Result<PreviewSettings, SessionError> {
     let sampling = match sampling {
         Some("classic") => Sampling::Classic,
@@ -282,9 +297,33 @@ pub fn preview_settings_styled(
         });
     }
     let style = render_style(style)?;
-    PreviewSettings::new(cell_size, font_size, threshold, sampling)?
-        .with_mode(mode)?
-        .with_style(style)
+    let temporal = temporal_filter(motion)?;
+    Ok(
+        PreviewSettings::new(cell_size, font_size, threshold, sampling)?
+            .with_mode(mode)?
+            .with_style(style)?
+            .with_temporal(temporal),
+    )
+}
+
+/// Converts the optional temporal arguments. An absent value is `0`; otherwise it must be a
+/// non-negative safe integer within `0..=MAX_STEADINESS`.
+fn temporal_filter(motion: MotionArgs) -> Result<TemporalFilter, SessionError> {
+    let steadiness = match motion.steadiness {
+        None => 0,
+        Some(value) => {
+            let integer = safe_integer(value, "steadiness")?;
+            u8::try_from(integer)
+                .ok()
+                .filter(|narrow| *narrow <= MAX_STEADINESS)
+                .ok_or(SessionError::SettingOutOfRange {
+                    setting: "steadiness",
+                    min: 0,
+                    max: MAX_STEADINESS,
+                })?
+        }
+    };
+    Ok(TemporalFilter::new(steadiness)?)
 }
 
 /// Converts the style arguments in the order the browser contract defines.
@@ -903,6 +942,7 @@ mod tests {
             TextArg::Text("block"),
             TextArg::Absent,
             style,
+            MotionArgs::default(),
         )
     }
 
@@ -1069,11 +1109,78 @@ mod tests {
                 foreground: TextArg::Text("nope"),
                 ..StyleArgs::default()
             },
+            MotionArgs::default(),
         );
         assert_eq!(
             text_of(refused),
             "ascii and block modes require average sampling"
         );
+    }
+
+    fn with_motion(motion: MotionArgs) -> Result<PreviewSettings, SessionError> {
+        preview_settings_styled(
+            5.0,
+            10.0,
+            128.0,
+            Some("classic"),
+            TextArg::Absent,
+            TextArg::Absent,
+            StyleArgs::default(),
+            motion,
+        )
+    }
+
+    #[test]
+    fn an_absent_steadiness_is_the_identity_filter() {
+        let settings = with_motion(MotionArgs::default()).unwrap();
+        assert!(settings.temporal().is_identity());
+        assert_eq!(
+            settings,
+            PreviewSettings::new(5, 10, 128, Sampling::Classic).unwrap()
+        );
+        assert!(with_motion(MotionArgs {
+            steadiness: Some(0.0)
+        })
+        .unwrap()
+        .temporal()
+        .is_identity());
+    }
+
+    #[test]
+    fn steadiness_is_read_and_bounded() {
+        let steady = with_motion(MotionArgs {
+            steadiness: Some(f64::from(MAX_STEADINESS)),
+        })
+        .unwrap();
+        assert_eq!(steady.temporal().steadiness(), MAX_STEADINESS);
+        let out_of_range = with_motion(MotionArgs {
+            steadiness: Some(f64::from(MAX_STEADINESS) + 1.0),
+        })
+        .unwrap_err();
+        assert_eq!(out_of_range.code(), ErrorCode::InvalidSettings);
+        assert_eq!(
+            out_of_range.message(),
+            "steadiness must be between 0 and 64"
+        );
+        assert_eq!(
+            with_motion(MotionArgs {
+                steadiness: Some(1000.0)
+            })
+            .unwrap_err()
+            .message(),
+            "steadiness must be between 0 and 64"
+        );
+        for bad in [-1.0, 1.5, f64::NAN, f64::INFINITY] {
+            let error = with_motion(MotionArgs {
+                steadiness: Some(bad),
+            })
+            .unwrap_err();
+            assert_eq!(error.code(), ErrorCode::InvalidArgument);
+            assert_eq!(
+                error.message(),
+                "steadiness must be a non-negative safe integer"
+            );
+        }
     }
 
     #[test]

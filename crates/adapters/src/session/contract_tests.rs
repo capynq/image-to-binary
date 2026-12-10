@@ -10,10 +10,10 @@ use image_to_binary_processing::RenderStyle;
 use super::job::OutputKind;
 
 use super::args::{
-    output_kind, parse_ramp, preview_settings_styled, StyleArgs, TextArg, BACKGROUND_MESSAGE,
-    COLOR_MODE_MESSAGE, CONTRAST_INTEGER_MESSAGE, CONTRAST_RANGE_MESSAGE, DEFAULT_RAMP,
-    FOREGROUND_MESSAGE, INVERT_BOOLEAN_MESSAGE, OUTPUT_KIND_MESSAGE, RAMP_EMPTY_MESSAGE,
-    RAMP_NOT_PRINTABLE_MESSAGE, RAMP_TOO_LONG_MESSAGE,
+    output_kind, parse_ramp, preview_settings_styled, MotionArgs, StyleArgs, TextArg,
+    BACKGROUND_MESSAGE, COLOR_MODE_MESSAGE, CONTRAST_INTEGER_MESSAGE, CONTRAST_RANGE_MESSAGE,
+    DEFAULT_RAMP, FOREGROUND_MESSAGE, INVERT_BOOLEAN_MESSAGE, OUTPUT_KIND_MESSAGE,
+    RAMP_EMPTY_MESSAGE, RAMP_NOT_PRINTABLE_MESSAGE, RAMP_TOO_LONG_MESSAGE,
 };
 use super::limits::{DEFAULT_PIXEL_BUDGET, MAX_ENCODED_BYTES, MAX_SOURCE_PIXELS};
 
@@ -241,6 +241,7 @@ fn the_native_style_validation_matches_the_shared_vectors() {
             TextArg::Absent,
             TextArg::Absent,
             style,
+            MotionArgs::default(),
         ) {
             Ok(_) => "ok".to_owned(),
             Err(error) => error.message(),

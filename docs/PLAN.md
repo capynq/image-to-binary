@@ -2691,9 +2691,26 @@ Proposed commit title: `feat: keep animated glyphs steady across frames`
 
 Completion checklist:
 
-- [ ] Filter and track implemented.
-- [ ] Arguments wired and tested.
-- [ ] Harness numbers recorded.
+- [x] Filter and track implemented.
+- [x] Arguments wired and tested.
+- [x] Harness numbers recorded.
+
+Validation: `TemporalFilter` (processing) derives each stable grid in place from
+the previous stable grid; `steadiness` is bounded by `MAX_STEADINESS` (64). The
+session's private `TrackSlot` (`session/track.rs`) holds the stable grids,
+keyed by cell size, cell height, sampling and filter, and builds them in frame
+order under the job's pixel budget as `Stage::Sampling` with progress counted in
+frames. Cancelled or superseded jobs keep completed frames and restart only the
+in-flight frame; a key change replaces the track; 256 MiB of cells is the cap.
+WASM `startPreview`/`startExport` take `steadiness` after `frame` (omitted,
+`undefined` and `null` mean 0); the desktop settings object reads an optional
+`steadiness` field. Harness variant `steady` (startup demo preset, steadiness
+12), mean share of pixels that change per frame, against Phase 9: candle-flame
+26.28 % (33.88), earth-spin 44.38 % (48.11), kitten-knight 32.69 % (42.53),
+race-horse 22.52 % (47.02). Steadiness 8 and 16 were compared on the same
+samples (race-horse 28.84 and 18.72 %, kitten-knight 34.87 and 30.72 %, PSNR
+against the Phase 9 output 41.7 and 36.2 dB, 31.5 and 28.2 dB); 12 was chosen as
+the balance. Output size grows slightly until 10.4 and 10.5 land.
 
 ### 10.3 Smooth animated cells over time
 

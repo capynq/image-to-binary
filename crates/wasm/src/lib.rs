@@ -9,7 +9,7 @@
 mod error;
 mod numbers;
 
-use image_to_binary_adapters::session::args::{self, BoolArg, StyleArgs, TextArg};
+use image_to_binary_adapters::session::args::{self, BoolArg, MotionArgs, StyleArgs, TextArg};
 use image_to_binary_adapters::session::{
     EncodedPlan, Frame, JobKind, LoopCount, Session, SourcePlan, Stage,
 };
@@ -175,6 +175,24 @@ impl OwnedStyle {
     }
 }
 
+/// Optional motion values as JS passed them, read after the frame. `undefined` and `null` are
+/// absent, so callers that omit them keep the identity filter.
+struct MotionInputs<'a> {
+    steadiness: &'a JsValue,
+}
+
+impl MotionInputs<'_> {
+    fn args(&self) -> MotionArgs {
+        MotionArgs {
+            steadiness: if self.steadiness.is_undefined() || self.steadiness.is_null() {
+                None
+            } else {
+                Some(number(self.steadiness))
+            },
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn start_job(
     session: &mut Session,
@@ -189,6 +207,7 @@ fn start_job(
     style: &StyleInputs<'_>,
     output_kind: &JsValue,
     frame: &JsValue,
+    motion: &MotionInputs<'_>,
 ) -> Result<Stage, BindingError> {
     let generation = generation_of(session, generation)?;
     let frame = frame_of(frame)?;
@@ -204,6 +223,7 @@ fn start_job(
         mode.arg(),
         ramp.arg(),
         style.args(),
+        motion.args(),
     )
     .map_err(BindingError::from)?;
     match kind {
@@ -440,6 +460,12 @@ impl ImageSession {
     /// earlier accepted generation (zero is valid first); `sampling` is
     /// `"classic"` or `"average"`. Allocation and font setup are synchronous.
     ///
+    /// The optional trailing `steadiness` (an integer from `0` to `64`, default `0`) keeps an
+    /// animation's cells from flickering: a cell holds its previous frame's value while its
+    /// luma and every colour channel move by at most that many levels. A job then first builds
+    /// the stable frames up to the one it renders, reporting `Sampling` with progress counted in
+    /// frames. A still source and `0` leave the output unchanged.
+    ///
     /// # Errors
     ///
     /// Throws `invalid_argument`, `invalid_settings`, `stale_generation`,
@@ -463,6 +489,7 @@ impl ImageSession {
         #[wasm_bindgen(unchecked_param_type = "number | undefined")] contrast: &JsValue,
         #[wasm_bindgen(unchecked_param_type = "boolean | undefined")] invert: &JsValue,
         #[wasm_bindgen(unchecked_optional_param_type = "number")] frame: &JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "number")] steadiness: &JsValue,
     ) -> Result<JobStage, JsValue> {
         lift(start_job(
             &mut self.inner,
@@ -483,6 +510,7 @@ impl ImageSession {
             },
             &JsValue::UNDEFINED,
             frame,
+            &MotionInputs { steadiness },
         ))
         .map(JobStage::from)
     }
@@ -527,9 +555,10 @@ impl ImageSession {
     }
 
     /// Work completed in the current stage, in that stage's unit: sampled grid
-    /// cells for classic sampling or source pixels for average sampling, output
-    /// pixels while rendering a preview or original, and grid rows while an export
-    /// encodes. Zero when there is no job.
+    /// cells for classic sampling or source pixels for average sampling (completed
+    /// stable frames while an animation reads its steadiness track), output pixels
+    /// while rendering a preview or original, and grid rows while an export encodes.
+    /// Zero when there is no job.
     ///
     /// # Errors
     ///
@@ -609,7 +638,10 @@ impl ImageSession {
     /// bytes with `drainExport` and `finishExport`, and stop it with `cancel`.
     ///
     /// `"gif"` encodes every frame of an animation in turn and needs an animated
-    /// source and frame `0` or no frame. Its `Encoding` progress counts frames.
+    /// source and frame `0` or no frame. Its `Encoding` progress counts frames. With a
+    /// non-zero `steadiness` an animation first builds every stable frame, reporting
+    /// `Sampling` with progress counted in frames, and a PNG or text export of one frame
+    /// builds the frames up to it.
     ///
     /// # Errors
     ///
@@ -636,6 +668,7 @@ impl ImageSession {
         #[wasm_bindgen(unchecked_param_type = "\"png\" | \"text\" | \"gif\" | undefined")]
         output_kind: &JsValue,
         #[wasm_bindgen(unchecked_optional_param_type = "number")] frame: &JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "number")] steadiness: &JsValue,
     ) -> Result<JobStage, JsValue> {
         lift(start_job(
             &mut self.inner,
@@ -656,6 +689,7 @@ impl ImageSession {
             },
             output_kind,
             frame,
+            &MotionInputs { steadiness },
         ))
         .map(JobStage::from)
     }

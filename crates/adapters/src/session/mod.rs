@@ -13,7 +13,10 @@
 //!   generation. Calls naming any other generation are stale and leave the job untouched.
 //! - A failed start keeps the current job; a failed advance makes that job terminal until a
 //!   newer start replaces it.
-//! - Disposal releases the frames, caches, renderer and job; every later call reports
+//! - An animation read through a non-identity temporal filter takes its grids from the session's
+//!   temporal track, which is built in frame order, kept across jobs with the same key and capped
+//!   at 256 MiB of cells. Stills and the identity filter never build one.
+//! - Disposal releases the frames, caches, renderer, track and job; every later call reports
 //!   [`SessionError::Disposed`].
 //!
 //! Failure contract: every fallible method returns a [`SessionError`] whose
@@ -34,6 +37,9 @@ mod plan;
 mod settings;
 #[cfg(test)]
 mod tests;
+mod track;
+#[cfg(test)]
+mod track_tests;
 
 use std::sync::Arc;
 
@@ -46,7 +52,7 @@ use image_to_binary_processing::{
 
 pub use error::{EngineFailure, ErrorCode, JobKind, SessionError, StaleReason};
 pub use frame::Frame;
-pub use image_to_binary_processing::LoopCount;
+pub use image_to_binary_processing::{LoopCount, TemporalFilter};
 pub use job::{OutputKind, Stage};
 pub use limits::{
     DEFAULT_PIXEL_BUDGET, EXPORT_CHUNK_BYTES, EXPORT_LIMITS, EXPORT_MAX_ENCODED_BYTES,
@@ -55,7 +61,8 @@ pub use limits::{
 pub use plan::{EncodedPlan, SourcePlan};
 pub use settings::PreviewSettings;
 
-use job::{ExportTask, FrameSampling, GifExport, Job, Phase};
+use job::{ExportTask, FrameSampling, GifExport, Job, Phase, TrackPurpose, Tracking};
+use track::{TrackKey, TrackSlot, TRACK_MAX_BYTES};
 
 const GIF_NEEDS_ANIMATION: &str = "outputKind \"gif\" needs an animated source";
 const GIF_FRAME_MESSAGE: &str = "a GIF export covers every frame, so frame must be 0";
@@ -94,6 +101,7 @@ struct Live {
     delays_centiseconds: Vec<u16>,
     loop_count: LoopCount,
     renderer: Renderer,
+    track: TrackSlot,
     job: Option<Job>,
     newest: Option<u64>,
 }
@@ -191,14 +199,56 @@ impl Live {
             self.loop_count,
             EXPORT_LIMITS,
         )?;
+        let mut export = Box::new(GifExport::new(task, frame));
+        let phase = match self.track_key(settings, frame.cell_height) {
+            None => Phase::Encoding(Box::new(ExportTask::Gif(export))),
+            Some(key) if self.track.completed(key) >= self.frames.len() => {
+                export.use_stable(self.track.grids(key));
+                Phase::Encoding(Box::new(ExportTask::Gif(export)))
+            }
+            Some(key) => Phase::Tracking(Box::new(Tracking::new(
+                key,
+                TrackPurpose::Gif(export),
+                self.track.completed(key),
+                self.frames.len(),
+            )?)),
+        };
         Ok(Job {
             generation,
             kind: JobKind::Export,
             frame: 0,
-            phase: Phase::Encoding(Box::new(ExportTask::Gif(Box::new(GifExport::new(
-                task, frame,
-            ))))),
+            phase,
         })
+    }
+
+    /// The track key of an animation read through a non-identity filter; `None` for stills and
+    /// the identity filter, which keep the per-frame sampling path.
+    fn track_key(&self, settings: PreviewSettings, cell_height: u32) -> Option<TrackKey> {
+        (!self.delays_centiseconds.is_empty() && !settings.temporal.is_identity())
+            .then(|| TrackKey::new(settings, cell_height))
+    }
+
+    fn tracked_phase(
+        &mut self,
+        key: TrackKey,
+        frame: usize,
+        generation: Generation,
+        (options, kind, output): (RenderOptions, JobKind, OutputKind),
+    ) -> Result<Phase, SessionError> {
+        let completed = self.track.completed(key);
+        if completed > frame {
+            let grid = self
+                .track
+                .grid(key, frame)
+                .ok_or(SessionError::Interrupted)?;
+            return job::sampled_phase(grid, &mut self.renderer, options, kind, output, generation);
+        }
+        Ok(Phase::Tracking(Box::new(Tracking::new(
+            key,
+            TrackPurpose::Frame(options, kind, output),
+            completed,
+            self.frames.len(),
+        )?)))
     }
 
     fn cell_height(&self, settings: PreviewSettings) -> Result<u32, SessionError> {
@@ -256,6 +306,15 @@ impl Live {
     ) -> Result<Job, SessionError> {
         let cell_height = self.cell_height(settings)?;
         let options = render_options(settings);
+        if let Some(key) = self.track_key(settings, cell_height) {
+            let phase = self.tracked_phase(key, frame, generation, (options, kind, output))?;
+            return Ok(Job {
+                generation,
+                kind,
+                frame,
+                phase,
+            });
+        }
         let plan = self.slot_mut(frame)?.sampler.prepare(
             settings.cell_size,
             cell_height,
@@ -284,6 +343,7 @@ impl Live {
         let Self {
             frames,
             renderer,
+            track,
             job,
             ..
         } = self;
@@ -293,7 +353,7 @@ impl Live {
         if frame >= count {
             return Err(SessionError::FrameOutOfRange { frame, count });
         }
-        job.advance(frames, renderer, budget)
+        job.advance(frames, track, renderer, budget)
     }
 
     fn cancel(&mut self, generation: Generation) -> Result<(), SessionError> {
@@ -303,6 +363,7 @@ impl Live {
                 job.phase = Phase::Failed(SessionError::Contract(ContractError::Cancelled));
             }
         }
+        self.track.discard_pending();
         Ok(())
     }
 
@@ -315,7 +376,7 @@ impl Live {
         match &job.phase {
             Phase::Ready(_) | Phase::OriginalReady(_) => {}
             Phase::Failed(error) => return Err(error.clone()),
-            Phase::Sampling(..) | Phase::Preview(_) | Phase::Original(_) => {
+            Phase::Sampling(..) | Phase::Tracking(_) | Phase::Preview(_) | Phase::Original(_) => {
                 return Err(SessionError::JobIncomplete(JobKind::Preview));
             }
             Phase::Encoding(_) | Phase::ExportReady(_) => return Err(SessionError::Changed),
@@ -342,7 +403,7 @@ impl Live {
             return Err(SessionError::NoActiveJob(JobKind::Export));
         }
         let drained = match &mut job.phase {
-            Phase::Sampling(..) => return Ok(Vec::new()),
+            Phase::Sampling(..) | Phase::Tracking(_) => return Ok(Vec::new()),
             Phase::Encoding(task) | Phase::ExportReady(task) => {
                 task.drain_chunks().map_err(SessionError::from)
             }
@@ -367,7 +428,7 @@ impl Live {
         match &job.phase {
             Phase::ExportReady(_) => {}
             Phase::Failed(error) => return Err(error.clone()),
-            Phase::Sampling(..) | Phase::Encoding(_) => {
+            Phase::Sampling(..) | Phase::Tracking(_) | Phase::Encoding(_) => {
                 return Err(SessionError::JobIncomplete(JobKind::Export));
             }
             _ => return Err(SessionError::Changed),
@@ -411,6 +472,7 @@ impl Session {
                 delays_centiseconds: Vec::new(),
                 loop_count: LoopCount::Finite(0),
                 renderer: Renderer::new()?,
+                track: TrackSlot::new(TRACK_MAX_BYTES),
                 job: None,
                 newest: None,
             }),
@@ -447,6 +509,7 @@ impl Session {
                 delays_centiseconds,
                 loop_count,
                 renderer: Renderer::new()?,
+                track: TrackSlot::new(TRACK_MAX_BYTES),
                 job: None,
                 newest: None,
             }),
@@ -698,7 +761,8 @@ impl Session {
     }
 
     /// Returns `(completed, total)` work in the current stage, in that stage's unit:
-    /// sampled cells or source pixels while sampling, output pixels while rendering a
+    /// sampled cells or source pixels while sampling (completed track frames out of all frames
+    /// while an animation builds its temporal track), output pixels while rendering a
     /// preview or original, and grid rows while an export encodes. `(0, 0)` when there is no job.
     ///
     /// # Errors

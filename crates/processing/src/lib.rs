@@ -5,6 +5,7 @@ mod original;
 mod renderer;
 mod sampling;
 mod style;
+mod temporal;
 
 pub use decode::{
     decode, decode_animation, AnimationFrame, DecodeError, DecodeLimits, DecodedAnimation,
@@ -20,6 +21,7 @@ pub use sampling::{
     SampleCell, SampleGrid, Sampler, SamplerCacheStats, SamplingAdvance, SamplingPlan, SamplingTask,
 };
 pub use style::{toned_luma, ColorMode, RenderStyle, Rgb};
+pub use temporal::TemporalFilter;
 
 use image_to_binary_core::{
     Cancellation, ContractError, Generation, Progress, Settings, SourceMetadata,

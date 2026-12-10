@@ -23,3 +23,7 @@ pub const MAX_CONTRAST: i8 = 100;
 pub const MAX_SOURCE_CELL_HEIGHT: u16 = 1024;
 /// Maximum number of printable ASCII entries in a custom ramp.
 pub const MAX_RAMP_LENGTH: usize = 64;
+
+/// Largest temporal steadiness in colour levels. A cell keeps its previous value while its
+/// luma and every RGBA channel move by at most this many levels between animation frames.
+pub const MAX_STEADINESS: u8 = 64;

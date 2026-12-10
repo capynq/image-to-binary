@@ -19,7 +19,9 @@ use std::rc::Rc;
 
 use image::codecs::gif::GifDecoder;
 use image::{AnimationDecoder, RgbaImage};
-use image_to_binary_adapters::session::args::{preview_settings_styled, StyleArgs, TextArg};
+use image_to_binary_adapters::session::args::{
+    preview_settings_styled, MotionArgs, StyleArgs, TextArg,
+};
 use image_to_binary_adapters::session::{
     EncodedPlan, LoopCount, OutputKind, PreviewSettings, Session, SessionError, Stage,
     DEFAULT_PIXEL_BUDGET, EXPORT_MAX_ENCODED_BYTES,
@@ -38,13 +40,24 @@ struct Variant {
     settings: fn() -> Result<PreviewSettings, SessionError>,
 }
 
-const VARIANTS: &[Variant] = &[Variant {
-    id: "before",
-    label: "Before (Phase 9)",
-    settings: startup_demo_settings,
-}];
+const VARIANTS: &[Variant] = &[
+    Variant {
+        id: "before",
+        label: "Before (Phase 9)",
+        settings: startup_demo_settings,
+    },
+    Variant {
+        id: "steady",
+        label: "Steady",
+        settings: || startup_demo_with(12.0),
+    },
+];
 
 fn startup_demo_settings() -> Result<PreviewSettings, SessionError> {
+    startup_demo_with(0.0)
+}
+
+fn startup_demo_with(steadiness: f64) -> Result<PreviewSettings, SessionError> {
     preview_settings_styled(
         5.0,
         14.0,
@@ -58,6 +71,9 @@ fn startup_demo_settings() -> Result<PreviewSettings, SessionError> {
             color_mode: TextArg::Text("source"),
             contrast: Some(0.0),
             invert: image_to_binary_adapters::session::args::BoolArg::Value(false),
+        },
+        MotionArgs {
+            steadiness: Some(steadiness),
         },
     )
 }

@@ -423,6 +423,7 @@ fn failed_starts_keep_the_current_job_and_the_proposed_generation() {
         sampling: Sampling::Classic,
         mode: image_to_binary_core::RenderMode::Binary,
         style: image_to_binary_processing::RenderStyle::default(),
+        temporal: image_to_binary_processing::TemporalFilter::identity(),
     };
     let failed =
         session
@@ -569,6 +570,7 @@ fn invalid_starts_keep_an_accepted_original_job() {
         sampling: Sampling::Classic,
         mode: image_to_binary_core::RenderMode::Binary,
         style: image_to_binary_processing::RenderStyle::default(),
+        temporal: image_to_binary_processing::TemporalFilter::identity(),
     };
     let failed =
         session
