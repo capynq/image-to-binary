@@ -2729,8 +2729,24 @@ Proposed commit title: `feat: add optional temporal smoothing`
 
 Completion checklist:
 
-- [ ] Smoothing implemented and wired.
-- [ ] Tests and harness numbers recorded.
+- [x] Smoothing implemented and wired.
+- [x] Tests and harness numbers recorded.
+
+Validation: `TemporalFilter::with_smoothing` (bounded by `MAX_SMOOTHING`, 90)
+eases each luma and RGBA channel by `(100 - smoothing)%` with integer maths
+rounded half away from zero, then the steadiness hold compares the eased cell
+with the previous one. Rounding makes convergence exact only up to 50 %; at 90 %
+a gap of up to 4 levels never closes. WASM `startPreview`/`startExport` take
+`smoothing` after `steadiness`; the desktop settings object reads an optional
+`smoothing` field. Harness variant `smooth` (steadiness 12, smoothing 40), mean
+share of pixels that change per frame: candle-flame 26.46 %, earth-spin 36.94 %,
+kitten-knight 31.88 %, race-horse 16.10 %. Smoothing 30 and 60 were compared on
+the same samples (race-horse 17.91 and 11.67 %, earth-spin 38.07 and 30.80 %;
+PSNR against Phase 9: race-horse 28.5, 26.7 and 23.5 dB for 30, 40 and 60,
+earth-spin 25.5, 24.0 and 21.9 dB). Smoothing costs clearly more detail than
+steadiness alone (race-horse 38.8 dB at steadiness 12), so the studio default
+stays 0. File size grows until 10.5 lands, most for kitten-knight (4.35 MB),
+because eased colours add palette entries.
 
 ### 10.4 Encode only changed GIF regions
 

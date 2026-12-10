@@ -52,8 +52,8 @@ function flickerGif(frames) {
   return new Uint8Array(out);
 }
 
-function start(session, generation, frame, steadiness) {
-  const trailing = steadiness === undefined && frame === undefined ? [] : [frame, steadiness];
+function start(session, generation, frame, steadiness, smoothing) {
+  const trailing = steadiness === undefined && smoothing === undefined && frame === undefined ? [] : [frame, steadiness, smoothing];
   return session.startPreview(generation, 5, 10, 128, 'classic', undefined, undefined, undefined, undefined, undefined, undefined, undefined, ...trailing);
 }
 
@@ -61,8 +61,8 @@ function run(session, generation) {
   while (session.stage() !== JobStage.Ready) session.advance(generation, MAX_SAFE);
 }
 
-function previewOf(session, generation, frame, steadiness) {
-  start(session, generation, frame, steadiness);
+function previewOf(session, generation, frame, steadiness, smoothing) {
+  start(session, generation, frame, steadiness, smoothing);
   run(session, generation);
   const rendered = session.finish(generation);
   const pixels = rendered.takePixels();
@@ -176,5 +176,41 @@ test('a still source ignores steadiness', () => {
   const plain = previewOf(session, 0, undefined, undefined);
   const steady = previewOf(session, 1, 0, 64);
   assert.equal(Buffer.compare(plain, steady), 0);
+  session.dispose();
+});
+
+test('smoothing eases the flicker and is validated after steadiness', () => {
+  const session = ImageSession.fromEncoded(flickerGif(FLICKER));
+  const plain = FLICKER.map((_, frame) => previewOf(session, frame, frame));
+  let generation = FLICKER.length;
+  for (const smoothing of [undefined, null, 0]) {
+    const same = previewOf(session, generation, 3, undefined, smoothing);
+    generation += 1;
+    assert.equal(Buffer.compare(same, plain[3]), 0, `smoothing ${smoothing}`);
+  }
+  for (const frame of [3, 1, 0]) {
+    const eased = previewOf(session, generation, frame, 0, 90);
+    generation += 1;
+    assert.equal(Buffer.compare(eased, plain[0]), 0, `frame ${frame} stays at frame 0 under heavy smoothing`);
+  }
+  for (const frame of [1, 3]) {
+    const barely = previewOf(session, generation, frame, undefined, 10);
+    generation += 1;
+    assert.equal(Buffer.compare(barely, plain[frame]), 0, `frame ${frame} is released under light smoothing`);
+  }
+  assert.equal(start(session, generation, 0, 12, 40), JobStage.Sampling);
+  assert.equal(session.progressTotal(), FLICKER.length);
+  for (const value of [91, 255, 1000]) {
+    assertCode(() => start(session, generation + 1, 0, undefined, value), 'invalid_settings', `smoothing ${value}`);
+  }
+  for (const value of [-1, 1.5, Number.NaN, '40', true]) {
+    assertCode(() => start(session, generation + 1, 0, undefined, value), 'invalid_argument', `smoothing ${value}`);
+  }
+  assertCode(() => start(session, generation + 1, 0, 65, 91), 'invalid_settings', 'steadiness is checked first');
+  assertCode(
+    () => session.startExport(generation + 1, 5, 10, 128, 'classic', undefined, undefined, undefined, undefined, undefined, undefined, undefined, 'png', 0, 0, 91),
+    'invalid_settings',
+    'export smoothing',
+  );
   session.dispose();
 });

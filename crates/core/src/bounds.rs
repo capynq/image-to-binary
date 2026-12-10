@@ -27,3 +27,7 @@ pub const MAX_RAMP_LENGTH: usize = 64;
 /// Largest temporal steadiness in colour levels. A cell keeps its previous value while its
 /// luma and every RGBA channel move by at most this many levels between animation frames.
 pub const MAX_STEADINESS: u8 = 64;
+
+/// Largest temporal smoothing in percent. `90` moves a cell only a tenth of the way towards each
+/// new sample; `0` takes the sample as it is.
+pub const MAX_SMOOTHING: u8 = 90;

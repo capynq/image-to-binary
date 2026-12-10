@@ -179,16 +179,21 @@ impl OwnedStyle {
 /// absent, so callers that omit them keep the identity filter.
 struct MotionInputs<'a> {
     steadiness: &'a JsValue,
+    smoothing: &'a JsValue,
 }
 
 impl MotionInputs<'_> {
     fn args(&self) -> MotionArgs {
-        MotionArgs {
-            steadiness: if self.steadiness.is_undefined() || self.steadiness.is_null() {
+        let optional = |value: &JsValue| {
+            if value.is_undefined() || value.is_null() {
                 None
             } else {
-                Some(number(self.steadiness))
-            },
+                Some(number(value))
+            }
+        };
+        MotionArgs {
+            steadiness: optional(self.steadiness),
+            smoothing: optional(self.smoothing),
         }
     }
 }
@@ -462,9 +467,11 @@ impl ImageSession {
     ///
     /// The optional trailing `steadiness` (an integer from `0` to `64`, default `0`) keeps an
     /// animation's cells from flickering: a cell holds its previous frame's value while its
-    /// luma and every colour channel move by at most that many levels. A job then first builds
-    /// the stable frames up to the one it renders, reporting `Sampling` with progress counted in
-    /// frames. A still source and `0` leave the output unchanged.
+    /// luma and every colour channel move by at most that many levels. The optional `smoothing`
+    /// after it (an integer percent from `0` to `90`, default `0`) first eases each cell towards
+    /// the new sample by `100 - smoothing` percent. A job then first builds the stable frames up
+    /// to the one it renders, reporting `Sampling` with progress counted in frames. A still
+    /// source and `0` for both leave the output unchanged.
     ///
     /// # Errors
     ///
@@ -490,6 +497,7 @@ impl ImageSession {
         #[wasm_bindgen(unchecked_param_type = "boolean | undefined")] invert: &JsValue,
         #[wasm_bindgen(unchecked_optional_param_type = "number")] frame: &JsValue,
         #[wasm_bindgen(unchecked_optional_param_type = "number")] steadiness: &JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "number")] smoothing: &JsValue,
     ) -> Result<JobStage, JsValue> {
         lift(start_job(
             &mut self.inner,
@@ -510,7 +518,10 @@ impl ImageSession {
             },
             &JsValue::UNDEFINED,
             frame,
-            &MotionInputs { steadiness },
+            &MotionInputs {
+                steadiness,
+                smoothing,
+            },
         ))
         .map(JobStage::from)
     }
@@ -556,9 +567,9 @@ impl ImageSession {
 
     /// Work completed in the current stage, in that stage's unit: sampled grid
     /// cells for classic sampling or source pixels for average sampling (completed
-    /// stable frames while an animation reads its steadiness track), output pixels
-    /// while rendering a preview or original, and grid rows while an export encodes.
-    /// Zero when there is no job.
+    /// stable frames while an animation reads its steadiness or smoothing track),
+    /// output pixels while rendering a preview or original, and grid rows while an
+    /// export encodes. Zero when there is no job.
     ///
     /// # Errors
     ///
@@ -639,9 +650,12 @@ impl ImageSession {
     ///
     /// `"gif"` encodes every frame of an animation in turn and needs an animated
     /// source and frame `0` or no frame. Its `Encoding` progress counts frames. With a
-    /// non-zero `steadiness` an animation first builds every stable frame, reporting
+    /// non-zero `steadiness` or `smoothing` an animation first builds every stable frame, reporting
     /// `Sampling` with progress counted in frames, and a PNG or text export of one frame
-    /// builds the frames up to it.
+    /// builds the frames up to it. With a
+    /// non-zero `steadiness` or `smoothing` an animation first builds every stable frame,
+    /// reporting `Sampling` with progress counted in frames, and a PNG or text export of
+    /// one frame builds the frames up to it.
     ///
     /// # Errors
     ///
@@ -669,6 +683,7 @@ impl ImageSession {
         output_kind: &JsValue,
         #[wasm_bindgen(unchecked_optional_param_type = "number")] frame: &JsValue,
         #[wasm_bindgen(unchecked_optional_param_type = "number")] steadiness: &JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "number")] smoothing: &JsValue,
     ) -> Result<JobStage, JsValue> {
         lift(start_job(
             &mut self.inner,
@@ -689,7 +704,10 @@ impl ImageSession {
             },
             output_kind,
             frame,
-            &MotionInputs { steadiness },
+            &MotionInputs {
+                steadiness,
+                smoothing,
+            },
         ))
         .map(JobStage::from)
     }

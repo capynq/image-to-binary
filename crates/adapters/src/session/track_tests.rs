@@ -574,3 +574,81 @@ fn average_sampling_with_a_small_budget_gives_the_same_pixels_in_any_start_order
         SHADES.len()
     );
 }
+
+fn smoothed(steadiness: u8, smoothing: u8) -> PreviewSettings {
+    plain().with_temporal(
+        TemporalFilter::new(steadiness)
+            .unwrap()
+            .with_smoothing(smoothing)
+            .unwrap(),
+    )
+}
+
+#[test]
+fn smoothing_alone_builds_a_track_and_eases_every_cell_towards_the_sample() {
+    let mut session = flicker_session();
+    let settings = smoothed(0, 50);
+    assert_ne!(settings, plain());
+    assert_eq!(
+        session.start_preview_frame(g(0), 5, settings).unwrap(),
+        Stage::Sampling
+    );
+    assert_eq!(session.progress().unwrap(), (0, 6));
+    while session.stage().unwrap() != Stage::Ready {
+        session.advance(g(0), u64::MAX).unwrap();
+    }
+    let raw = raw_grids(&mut session);
+    let stable = stable_grids(&session, settings);
+    assert_eq!(stable.len(), SHADES.len());
+    assert_eq!(stable[0], raw[0]);
+    let mut eased = 0;
+    for frame in 1..raw.len() {
+        for index in 0..CELLS {
+            let (x, y) = (
+                u32::try_from(index % 4).unwrap(),
+                u32::try_from(index / 4).unwrap(),
+            );
+            let before = stable[frame - 1].cell(x, y).unwrap().luma();
+            let sample = raw[frame].cell(x, y).unwrap().luma();
+            let now = stable[frame].cell(x, y).unwrap().luma();
+            assert!(
+                (before.min(sample)..=before.max(sample)).contains(&now),
+                "{frame} {index}"
+            );
+            if before != sample {
+                assert!(now.abs_diff(sample) < before.abs_diff(sample));
+                eased += 1;
+            }
+        }
+    }
+    assert!(eased > 0);
+}
+
+#[test]
+fn a_smoothing_change_replaces_the_track_and_identical_settings_share_it() {
+    let mut session = flicker_session();
+    let settings = smoothed(BAND, 30);
+    build_all(&mut session, settings);
+    assert_eq!(
+        session
+            .start_preview_frame(g(2), 1, smoothed(BAND, 30))
+            .unwrap(),
+        Stage::Preview
+    );
+    assert_eq!(
+        session
+            .start_preview_frame(g(3), 1, smoothed(BAND, 31))
+            .unwrap(),
+        Stage::Sampling
+    );
+    assert_eq!(session.progress().unwrap(), (0, 6));
+}
+
+#[test]
+fn a_smoothed_gif_export_is_deterministic_and_budget_independent() {
+    let settings = smoothed(BAND, 40);
+    let first = gif_export(&mut flicker_session(), 1, settings, u64::MAX);
+    let second = gif_export(&mut flicker_session(), 1, settings, 5);
+    assert_eq!(first, second);
+    assert_eq!(changed_pixels(&first).0, SHADES.len());
+}

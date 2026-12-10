@@ -22,7 +22,6 @@ pub struct SampleCell {
 }
 
 impl SampleCell {
-    #[cfg(test)]
     pub(crate) const fn new(luma: u8, color: [u8; 4]) -> Self {
         Self { luma, color }
     }

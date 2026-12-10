@@ -6,8 +6,8 @@
 
 use image_to_binary_core::{
     Generation, Ramp, RenderMode, Sampling, MAX_CELL_SIZE, MAX_CONTRAST, MAX_FONT_SIZE,
-    MAX_RAMP_LENGTH, MAX_STEADINESS, MAX_THRESHOLD, MIN_CELL_SIZE, MIN_CONTRAST, MIN_FONT_SIZE,
-    MIN_THRESHOLD,
+    MAX_RAMP_LENGTH, MAX_SMOOTHING, MAX_STEADINESS, MAX_THRESHOLD, MIN_CELL_SIZE, MIN_CONTRAST,
+    MIN_FONT_SIZE, MIN_THRESHOLD,
 };
 use image_to_binary_processing::{ColorMode, RenderStyle, Rgb, TemporalFilter};
 
@@ -211,6 +211,8 @@ impl Default for StyleArgs<'_> {
 pub struct MotionArgs {
     /// Steadiness in colour levels as a JS number, or `None` for `0`. Non-numbers arrive as `NaN`.
     pub steadiness: Option<f64>,
+    /// Smoothing percent as a JS number, or `None` for `0`. Non-numbers arrive as `NaN`.
+    pub smoothing: Option<f64>,
 }
 
 /// Validates preview settings in the browser's order: sampling first, then cell size, font size
@@ -257,8 +259,9 @@ pub fn preview_settings(
 /// Returns the errors of [`preview_settings`] and, for the style, `invalid_argument` for a
 /// non-string colour or colour mode, a non-integer contrast or a non-boolean invert, and
 /// `invalid_settings` for a malformed colour, an unknown colour mode or a contrast outside
-/// `MIN_CONTRAST..=MAX_CONTRAST`, `invalid_argument` for a steadiness that is not a non-negative
-/// safe integer, and `invalid_settings` for one above `MAX_STEADINESS`.
+/// `MIN_CONTRAST..=MAX_CONTRAST`, `invalid_argument` for a steadiness or smoothing that is not a
+/// non-negative safe integer, and `invalid_settings` for one above `MAX_STEADINESS` or
+/// `MAX_SMOOTHING`.
 #[allow(clippy::too_many_arguments)]
 pub fn preview_settings_styled(
     cell_size: f64,
@@ -306,24 +309,28 @@ pub fn preview_settings_styled(
     )
 }
 
-/// Converts the optional temporal arguments. An absent value is `0`; otherwise it must be a
-/// non-negative safe integer within `0..=MAX_STEADINESS`.
-fn temporal_filter(motion: MotionArgs) -> Result<TemporalFilter, SessionError> {
-    let steadiness = match motion.steadiness {
-        None => 0,
-        Some(value) => {
-            let integer = safe_integer(value, "steadiness")?;
-            u8::try_from(integer)
-                .ok()
-                .filter(|narrow| *narrow <= MAX_STEADINESS)
-                .ok_or(SessionError::SettingOutOfRange {
-                    setting: "steadiness",
-                    min: 0,
-                    max: MAX_STEADINESS,
-                })?
-        }
+/// Converts one optional temporal level. An absent value is `0`; otherwise it must be a
+/// non-negative safe integer within `0..=max`.
+fn temporal_level(value: Option<f64>, setting: &'static str, max: u8) -> Result<u8, SessionError> {
+    let Some(value) = value else {
+        return Ok(0);
     };
-    Ok(TemporalFilter::new(steadiness)?)
+    let integer = safe_integer(value, setting)?;
+    u8::try_from(integer)
+        .ok()
+        .filter(|narrow| *narrow <= max)
+        .ok_or(SessionError::SettingOutOfRange {
+            setting,
+            min: 0,
+            max,
+        })
+}
+
+/// Converts the optional temporal arguments, steadiness first, then smoothing.
+fn temporal_filter(motion: MotionArgs) -> Result<TemporalFilter, SessionError> {
+    let steadiness = temporal_level(motion.steadiness, "steadiness", MAX_STEADINESS)?;
+    let smoothing = temporal_level(motion.smoothing, "smoothing", MAX_SMOOTHING)?;
+    Ok(TemporalFilter::new(steadiness)?.with_smoothing(smoothing)?)
 }
 
 /// Converts the style arguments in the order the browser contract defines.
@@ -1139,7 +1146,8 @@ mod tests {
             PreviewSettings::new(5, 10, 128, Sampling::Classic).unwrap()
         );
         assert!(with_motion(MotionArgs {
-            steadiness: Some(0.0)
+            steadiness: Some(0.0),
+            ..MotionArgs::default()
         })
         .unwrap()
         .temporal()
@@ -1150,11 +1158,13 @@ mod tests {
     fn steadiness_is_read_and_bounded() {
         let steady = with_motion(MotionArgs {
             steadiness: Some(f64::from(MAX_STEADINESS)),
+            ..MotionArgs::default()
         })
         .unwrap();
         assert_eq!(steady.temporal().steadiness(), MAX_STEADINESS);
         let out_of_range = with_motion(MotionArgs {
             steadiness: Some(f64::from(MAX_STEADINESS) + 1.0),
+            ..MotionArgs::default()
         })
         .unwrap_err();
         assert_eq!(out_of_range.code(), ErrorCode::InvalidSettings);
@@ -1164,7 +1174,8 @@ mod tests {
         );
         assert_eq!(
             with_motion(MotionArgs {
-                steadiness: Some(1000.0)
+                steadiness: Some(1000.0),
+                ..MotionArgs::default()
             })
             .unwrap_err()
             .message(),
@@ -1173,6 +1184,7 @@ mod tests {
         for bad in [-1.0, 1.5, f64::NAN, f64::INFINITY] {
             let error = with_motion(MotionArgs {
                 steadiness: Some(bad),
+                ..MotionArgs::default()
             })
             .unwrap_err();
             assert_eq!(error.code(), ErrorCode::InvalidArgument);
@@ -1181,6 +1193,51 @@ mod tests {
                 "steadiness must be a non-negative safe integer"
             );
         }
+    }
+
+    #[test]
+    fn smoothing_is_read_after_steadiness_and_bounded() {
+        let eased = with_motion(MotionArgs {
+            steadiness: Some(12.0),
+            smoothing: Some(f64::from(MAX_SMOOTHING)),
+        })
+        .unwrap();
+        assert_eq!(eased.temporal().steadiness(), 12);
+        assert_eq!(eased.temporal().smoothing(), MAX_SMOOTHING);
+        assert!(with_motion(MotionArgs {
+            smoothing: Some(0.0),
+            ..MotionArgs::default()
+        })
+        .unwrap()
+        .temporal()
+        .is_identity());
+        for value in [f64::from(MAX_SMOOTHING) + 1.0, 100.0, 255.0] {
+            let error = with_motion(MotionArgs {
+                smoothing: Some(value),
+                ..MotionArgs::default()
+            })
+            .unwrap_err();
+            assert_eq!(error.code(), ErrorCode::InvalidSettings);
+            assert_eq!(error.message(), "smoothing must be between 0 and 90");
+        }
+        for bad in [-1.0, 0.5, f64::NAN, f64::NEG_INFINITY] {
+            let error = with_motion(MotionArgs {
+                smoothing: Some(bad),
+                ..MotionArgs::default()
+            })
+            .unwrap_err();
+            assert_eq!(error.code(), ErrorCode::InvalidArgument);
+            assert_eq!(
+                error.message(),
+                "smoothing must be a non-negative safe integer"
+            );
+        }
+        let both = with_motion(MotionArgs {
+            steadiness: Some(65.0),
+            smoothing: Some(91.0),
+        })
+        .unwrap_err();
+        assert_eq!(both.message(), "steadiness must be between 0 and 64");
     }
 
     #[test]

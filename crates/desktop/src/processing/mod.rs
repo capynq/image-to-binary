@@ -74,7 +74,7 @@ pub(crate) fn frame_argument(value: Option<&Value>) -> Result<usize, IpcError> {
 
 /// Converts the settings object with the shared contract, checking sampling first, then cell
 /// size, font size and threshold, then mode, ramp and the render style, then the optional
-/// `steadiness` (a missing or `null` value is `0`).
+/// `steadiness` and `smoothing` (a missing or `null` value is `0`).
 ///
 /// # Errors
 ///
@@ -98,6 +98,7 @@ pub(crate) fn settings_argument(value: Option<&Value>) -> Result<PreviewSettings
         },
         MotionArgs {
             steadiness: optional_number(field("steadiness")),
+            smoothing: optional_number(field("smoothing")),
         },
     )
     .map_err(IpcError::from)
@@ -626,6 +627,30 @@ mod tests {
             assert_eq!(
                 settings_argument(Some(&value)).unwrap_err().message(),
                 "steadiness must be a non-negative safe integer"
+            );
+        }
+    }
+
+    #[test]
+    fn smoothing_reaches_the_shared_contract_over_ipc() {
+        let mut value = settings_json(json!(5), json!(10), json!(128), json!("classic"));
+        value["smoothing"] = json!(40);
+        let filter = settings_argument(Some(&value)).unwrap().temporal();
+        assert_eq!((filter.steadiness(), filter.smoothing()), (0, 40));
+        value["steadiness"] = json!(12);
+        value["smoothing"] = Value::Null;
+        let filter = settings_argument(Some(&value)).unwrap().temporal();
+        assert_eq!((filter.steadiness(), filter.smoothing()), (12, 0));
+        value["smoothing"] = json!(91);
+        assert_eq!(
+            settings_argument(Some(&value)).unwrap_err().message(),
+            "smoothing must be between 0 and 90"
+        );
+        for wrong in [json!(-1), json!(0.5), json!("40")] {
+            value["smoothing"] = wrong;
+            assert_eq!(
+                settings_argument(Some(&value)).unwrap_err().message(),
+                "smoothing must be a non-negative safe integer"
             );
         }
     }
