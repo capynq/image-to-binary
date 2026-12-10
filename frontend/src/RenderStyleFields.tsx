@@ -6,7 +6,7 @@ import { COLOR_MODE_NAMES } from './processing/protocol'
 import type { ColorModeName, ColourRole } from './processing/protocol'
 import type { StudioSettings } from './processing/types'
 import { StyleColourField } from './StyleColourField'
-import { Checkbox, SegmentedChoice, SliderField } from './ui'
+import { Checkbox, SegmentedChoice, SliderEnds, SliderField } from './ui'
 
 export { colourProblem } from './colourDraft'
 
@@ -89,6 +89,14 @@ export function RenderStyleFields({
         max={MAX_CONTRAST}
         step={1}
         value={settings.contrast}
+        paint={<span className="contrast-paint" />}
+        ends={
+          <SliderEnds
+            start={copy.contrastEnds.start}
+            middle={copy.contrastEnds.middle}
+            end={copy.contrastEnds.end}
+          />
+        }
         onChange={onContrastChange}
       />
       <Checkbox

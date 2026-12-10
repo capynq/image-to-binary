@@ -1354,6 +1354,9 @@ fn glyph_alpha(mask: &GlyphMask, tile: TileGeometry, x: u32, y: u32) -> Result<u
 }
 
 #[cfg(test)]
+mod crop_table_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{decode, DecodeLimits, Sampler};

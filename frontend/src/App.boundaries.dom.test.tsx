@@ -91,6 +91,7 @@ function rampProps(overrides: Partial<RenderModeFieldsProps>): RenderModeFieldsP
     mode: 'ascii',
     rampDraft: DEFAULT_RAMP,
     threshold: 128,
+    invert: false,
     onModeChange: vi.fn(),
     onRampDraftChange: vi.fn(),
     onThresholdChange: vi.fn(),

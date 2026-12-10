@@ -119,7 +119,9 @@ Nothing is signed, notarised, uploaded or published.
    (average sampling; strong edges between neighbouring cells draw `-`, `/`,
    `|` or `\` along the edge, and flat areas use a tone ramp, ` .,:;+*#%@`, that has no stroke character).
 3. Adjust cell size, font size, threshold, colours, colour mode, contrast and
-   invert tones. The artwork refreshes about 250 ms after the last change: the
+   invert tones. Each slider's track shows what its range does; in Classic
+   binary the Font size track hatches the sizes too big for the current cell,
+   where glyphs lose at least a tenth of their ink to cropping. The artwork refreshes about 250 ms after the last change: the
    previous artwork stays on screen, dimmed, under an **Updating…** badge until
    the new one is ready. Returning to settings already rendered for the same
    image shows that artwork at once from a cache. **Escape** cancels an

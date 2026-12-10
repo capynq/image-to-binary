@@ -8,6 +8,8 @@ import { Button } from './Button'
 import { Checkbox } from './Checkbox'
 import { ColourField } from './ColourField'
 import { SegmentedChoice } from './SegmentedChoice'
+import { SliderEnds } from './SliderEnds'
+import { ZONE_CROWDS_START_BELOW, ZONE_FLUSH_END_ABOVE } from './SliderEnds.constants'
 import { SliderField } from './SliderField'
 import { TextField } from './TextField'
 
@@ -299,6 +301,94 @@ describe('SliderField', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }))
     })
     expect(onChange).toHaveBeenLastCalledWith(18)
+  })
+
+  it('renders the bare native input right after its heading when it has no paint', () => {
+    show(12)
+    const input = container.querySelector('input[type="range"]')
+    expect(input?.previousElementSibling?.classList.contains('range-heading')).toBe(true)
+    expect(container.querySelector('.slider-track')).toBeNull()
+    expect(container.querySelector('.slider-paint')).toBeNull()
+  })
+
+  it('draws a paint under the same native input and its captions after it', () => {
+    mount(
+      <SliderField
+        id="size"
+        name="size"
+        label="Cell size"
+        unit="px"
+        min={5}
+        max={30}
+        value={10}
+        paint={<span className="test-paint" />}
+        ends={<SliderEnds start="fine" end="coarse" />}
+        onChange={vi.fn()}
+      />,
+    )
+    const input = container.querySelector<HTMLInputElement>('input[type="range"]')
+    const track = input?.parentElement
+    expect(track?.classList.contains('slider-track')).toBe(true)
+    expect(track?.style.getPropertyValue('--slider-ratio')).toBe('0.2')
+    expect(track?.previousElementSibling?.classList.contains('range-heading')).toBe(true)
+    const paint = input?.nextElementSibling
+    expect(paint?.classList.contains('slider-paint')).toBe(true)
+    expect(paint?.getAttribute('aria-hidden')).toBe('true')
+    expect(paint?.querySelector('.test-paint')).not.toBeNull()
+    const ends = track?.nextElementSibling
+    expect(ends?.getAttribute('aria-hidden')).toBe('true')
+    expect(ends?.textContent).toBe('finecoarse')
+    expect(input?.id).toBe('size')
+    expect(input?.name).toBe('size')
+    expect(input?.getAttribute('aria-valuetext')).toBe('10px')
+    expect(input?.hasAttribute('aria-describedby')).toBe(false)
+    expect(container.querySelector('label')?.textContent).toBe('Cell size')
+    expect(container.querySelector('output')?.textContent).toBe('10px')
+  })
+})
+
+describe('SliderEnds', () => {
+  function captions(): string[] {
+    return [...container.querySelectorAll('.slider-end')].map(
+      (end) => `${end.className}:${end.textContent ?? ''}`,
+    )
+  }
+
+  it('captions the start, the optional middle and the end, hidden from assistive technology', () => {
+    mount(<SliderEnds start="flat" middle="unchanged" end="punchy" />)
+    expect(container.querySelector('.slider-ends')?.getAttribute('aria-hidden')).toBe('true')
+    expect(captions()).toEqual([
+      'slider-end is-start:flat',
+      'slider-end is-middle:unchanged',
+      'slider-end is-end:punchy',
+    ])
+  })
+
+  it('sets a zone caption where the zone starts and drops the end caption it would crowd', () => {
+    mount(<SliderEnds start="small" end="large" zone={{ label: 'cropped', from: 0.4 }} />)
+    expect(captions()).toEqual([
+      'slider-end is-start:small',
+      'slider-end is-zone:cropped',
+      'slider-end is-end:large',
+    ])
+    const zone = container.querySelector<HTMLElement>('.is-zone')
+    expect(zone?.style.getPropertyValue('--zone-from')).toBe('0.4')
+    mount(
+      <SliderEnds
+        start="small"
+        end="large"
+        zone={{ label: 'cropped', from: ZONE_CROWDS_START_BELOW - 0.01 }}
+      />,
+    )
+    expect(captions()).toEqual(['slider-end is-zone:cropped', 'slider-end is-end:large'])
+    mount(
+      <SliderEnds
+        start="small"
+        end="large"
+        zone={{ label: 'cropped', from: ZONE_FLUSH_END_ABOVE + 0.01 }}
+      />,
+    )
+    expect(captions()).toEqual(['slider-end is-start:small', 'slider-end is-zone is-flush:cropped'])
   })
 })
 

@@ -124,6 +124,16 @@ describe('static first-paint skeletons', () => {
     expect(text).toContain(inspector.sections.colour)
     expect(text).toContain(inspector.sections.export)
     for (const label of Object.values(en.studio.renderMode.labels)) expect(text).toContain(label)
+    const { renderMode, size, colour } = en.studio
+    for (const ends of [
+      renderMode.thresholdEnds.plain,
+      size.cellSizeEnds,
+      size.fontSizeEnds,
+      colour.contrastEnds,
+    ]) {
+      expect(text).toContain(ends.start)
+      expect(text).toContain(ends.end)
+    }
     expect(text).not.toContain('Artifact workspace')
     expect(text).not.toContain(canvas.localNote)
   })

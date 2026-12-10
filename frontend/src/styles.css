@@ -982,6 +982,265 @@ input[type='range'] {
 .inspector input[type='range'] {
   margin: 2px 0;
 }
+/* Painted sliders: the native range draws only a narrow thumb over a decorative paint layer. A value
+   sits at --thumb-half + ratio * (100% - --thumb-width), the centre of the thumb, never at ratio * 100%. */
+.slider-track,
+.slider-ends {
+  --thumb-width: 10px;
+  --thumb-half: calc(var(--thumb-width) / 2);
+  --track-height: 16px;
+}
+.slider-track {
+  --cut: calc(var(--thumb-half) + var(--slider-ratio, 0) * (100% - var(--thumb-width)));
+  position: relative;
+  isolation: isolate;
+}
+.slider-track > input[type='range'] {
+  position: relative;
+  z-index: 1;
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.slider-track > input[type='range']::-webkit-slider-runnable-track {
+  height: var(--track-height);
+  border-radius: 4px;
+  background: transparent;
+}
+.slider-track > input[type='range']::-moz-range-track {
+  height: var(--track-height);
+  border-radius: 4px;
+  background: transparent;
+}
+.slider-track > input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  width: var(--thumb-width);
+  height: 26px;
+  margin-top: -5px;
+  border: 2px solid var(--surface);
+  border-radius: 5px;
+  background: var(--text);
+  box-shadow: 0 0 0 1px var(--control);
+}
+.slider-track > input[type='range']::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--thumb-width);
+  height: 26px;
+  border: 2px solid var(--surface);
+  border-radius: 5px;
+  background: var(--text);
+  box-shadow: 0 0 0 1px var(--control);
+}
+.slider-track > input[type='range']:focus {
+  outline: none;
+}
+.slider-track > input[type='range']:disabled {
+  cursor: not-allowed;
+}
+.slider-track > input[type='range']:disabled::-webkit-slider-thumb {
+  background: var(--control);
+}
+.slider-track > input[type='range']:disabled::-moz-range-thumb {
+  background: var(--control);
+}
+.slider-paint {
+  position: absolute;
+  z-index: 0;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: var(--track-height);
+  margin-top: calc(var(--track-height) / -2);
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--well);
+  box-shadow: 0 0 0 1px var(--border);
+  pointer-events: none;
+}
+/* The focus ring hugs the painted track, so it never runs through the captions under it. */
+.slider-track > input[type='range']:focus + .slider-paint {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.slider-track > input[type='range']:focus:not(:focus-visible) + .slider-paint {
+  outline: none;
+}
+.slider-track > input[type='range']:disabled + .slider-paint {
+  opacity: 0.45;
+}
+.slider-paint > * {
+  position: absolute;
+  inset: 0;
+}
+.threshold-paint {
+  --one-tone: #000;
+  --zero-tone: #fff;
+}
+.threshold-paint[data-tone='light-to-dark'] {
+  --one-tone: #fff;
+  --zero-tone: #000;
+}
+.threshold-tone,
+.threshold-result,
+.threshold-mark {
+  position: absolute;
+}
+.threshold-tone {
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 6px;
+  background: linear-gradient(
+    to right,
+    var(--one-tone) var(--thumb-half),
+    var(--zero-tone) calc(100% - var(--thumb-half))
+  );
+}
+.threshold-result {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 10px;
+  background: linear-gradient(to right, var(--one-tone) var(--cut), var(--zero-tone) var(--cut));
+}
+.threshold-mark {
+  bottom: 0;
+  font:
+    600 9px/10px 'IBM Plex Mono',
+    monospace;
+}
+.threshold-mark.is-one {
+  right: calc(100% - var(--cut) + 7px);
+  color: var(--zero-tone);
+}
+.threshold-mark.is-zero {
+  left: calc(var(--cut) + 7px);
+  color: var(--one-tone);
+}
+.cell-paint {
+  display: flex;
+}
+.cell-paint-step {
+  flex: 1 1 0;
+  background: repeating-conic-gradient(
+      color-mix(in srgb, var(--dark-control) 70%, var(--dark-panel)) 0 25%,
+      var(--dark-panel) 0 50%
+    )
+    0 50% / calc(2 * var(--square)) calc(2 * var(--square));
+}
+.font-paint-glyphs,
+.font-paint-crop {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.font-paint-glyphs {
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 3px;
+  overflow: hidden;
+  color: var(--dark-muted);
+  font-family: 'IBM Plex Mono', monospace;
+  line-height: 1;
+  white-space: nowrap;
+}
+.font-paint-crop {
+  right: 0;
+  left: max(0px, calc(var(--thumb-half) + var(--crop-from) * (100% - var(--thumb-width))));
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--dark-accent-strong) 55%, transparent) 0 1.5px,
+    transparent 1.5px 5px
+  );
+  box-shadow: inset 1.5px 0 var(--dark-accent-strong);
+}
+.contrast-paint {
+  background: #808080;
+}
+.contrast-paint::before,
+.contrast-paint::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.contrast-paint::before {
+  background: linear-gradient(#fff, #000);
+  -webkit-mask-image: linear-gradient(to right, transparent var(--thumb-half), #000 50%);
+  mask-image: linear-gradient(to right, transparent var(--thumb-half), #000 50%);
+}
+.contrast-paint::after {
+  background: linear-gradient(#fff 25%, #000 75%);
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 50%,
+    #000 calc(100% - var(--thumb-half))
+  );
+  mask-image: linear-gradient(to right, transparent 50%, #000 calc(100% - var(--thumb-half)));
+}
+.smoothing-paint {
+  background: repeating-linear-gradient(to right, #3e4554 0, #9aa2b1 6px, #3e4554 12px);
+}
+.smoothing-paint::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(to right, #222731 0 3px, #d6dae2 3px 9px, #222731 9px 12px);
+  -webkit-mask-image: linear-gradient(
+    to right,
+    #000 var(--thumb-half),
+    transparent calc(100% - var(--thumb-half))
+  );
+  mask-image: linear-gradient(
+    to right,
+    #000 var(--thumb-half),
+    transparent calc(100% - var(--thumb-half))
+  );
+}
+.steadiness-paint {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #616161;
+}
+.slider-ends {
+  position: relative;
+  display: block;
+  height: 13px;
+  margin: -10px 0 3px;
+  color: var(--faint);
+  font-size: 0.6875rem;
+  line-height: 13px;
+  pointer-events: none;
+}
+.slider-end {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+}
+.slider-end.is-start {
+  left: 0;
+}
+.slider-end.is-end {
+  right: 0;
+}
+.slider-end.is-middle {
+  left: 50%;
+  transform: translateX(-50%);
+}
+.slider-end.is-zone {
+  left: max(0px, calc(var(--thumb-half) + var(--zone-from) * (100% - var(--thumb-width))));
+  color: var(--accent-strong);
+}
+.slider-end.is-zone.is-flush {
+  right: 0;
+  left: auto;
+}
 select {
   width: 100%;
   min-height: 44px;
@@ -1483,6 +1742,15 @@ a.button {
   .mode-sample {
     color: var(--dark-text);
   }
+  .slider-ends {
+    color: var(--muted);
+  }
+  .slider-paint {
+    box-shadow: 0 0 0 1px var(--control);
+  }
+  .threshold-mark {
+    font-weight: 700;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1626,6 +1894,24 @@ a.button {
     border: 2px solid CanvasText;
   }
   .app-shell.is-dragging::after {
+    outline-color: Highlight;
+  }
+  .slider-paint {
+    background: none;
+    box-shadow: none;
+  }
+  .slider-paint > * {
+    display: none;
+  }
+  .slider-track > input[type='range'] {
+    -webkit-appearance: auto;
+    appearance: auto;
+  }
+  .slider-track > input[type='range']::-webkit-slider-thumb {
+    -webkit-appearance: auto;
+    appearance: auto;
+  }
+  .slider-track > input[type='range']:focus + .slider-paint {
     outline-color: Highlight;
   }
 }

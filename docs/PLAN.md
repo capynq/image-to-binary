@@ -3110,6 +3110,36 @@ shaded sphere. Skeleton offsets are at most 1 px at 1280 x 800, 1024 x 768,
 800 x 600 and 375 x 812. The desktop smoke renders on demand through the
 `view.render` menu action instead of the now conditional button.
 
+### 10.12 Paint what each slider does
+
+Goal: make every range slider show the meaning of its range before it moves.
+
+Acceptance checks: native range inputs, ids, names and value outputs are
+unchanged; the threshold paint follows the engine's tone rule under Invert
+tones; the Font size crop zone matches the engine; typecheck, format, tests,
+build, Rust checks and the desktop smoke pass.
+
+Proposed commit title: `feat: paint what each slider does`
+
+Completion checklist:
+
+- [x] Painted tracks and end words for all six sliders.
+- [x] Threshold shows the 1 and 0 sides and swaps with Invert tones.
+- [x] Font size marks visible cropping in Classic binary from an engine-checked table.
+
+Validation: a cell whose toned luminance is below the threshold becomes `1`,
+so the track reads darker to 1 and lighter to 0, reversed under Invert tones.
+Classic binary clips each glyph to its cell; the Font size zone starts at the
+first size whose `0` or `1` loses at least 10 % of its inked pixels, so the
+defaults (cell 12, font 16) stay outside it and cell 5 crops every size. A
+test-only Rust guard recomputes that table with the renderer's own masks and
+placement and compares it with `frontend/src/glyphCrop.constants.ts`. Paints
+and captions are hidden from assistive technology and fall back to native
+controls in forced colours. Slider rows grew 5 px; skeleton offsets stay at
+1 px or less. Frontend 1197 tests, 434 Rust tests and the 70-check desktop
+smoke on macOS pass; Firefox range styling is untested under the Chromium-only
+rule.
+
 ## Subphase 0.1 validation record
 
 - Inspected `main.py`, `image_processor.py`, and `.gitignore`.

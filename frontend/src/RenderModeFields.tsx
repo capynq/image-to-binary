@@ -5,13 +5,16 @@ import { ModeSample } from './ModeSample'
 import { MAX_THRESHOLD, MIN_THRESHOLD } from './processing/bounds'
 import { RENDER_MODE_NAMES, validateRamp } from './processing/protocol'
 import type { RenderModeName } from './processing/protocol'
-import { SegmentedChoice, SliderField, TextField } from './ui'
+import { ThresholdPaint } from './ThresholdPaint'
+import { SegmentedChoice, SliderEnds, SliderField, TextField } from './ui'
 
 export interface RenderModeFieldsProps {
   readonly mode: RenderModeName
   /** The ramp text as typed; it is applied only while it is valid. */
   readonly rampDraft: string
   readonly threshold: number
+  /** Inverted tones flip the threshold's tone axis, so its paint and captions swap ends. */
+  readonly invert: boolean
   readonly onModeChange: (mode: RenderModeName) => void
   readonly onRampDraftChange: (draft: string) => void
   readonly onThresholdChange: (value: number) => void
@@ -26,16 +29,20 @@ export function rampProblem(mode: RenderModeName, rampDraft: string): string | n
  * The render mode as four native radio tiles, each showing the engine's own sample of that mode,
  * then the one control the chosen mode reads: the threshold for classic binary, the ramp for
  * ASCII, and nothing for block or contour. The ramp field reports its problem through `TextField`.
+ * The threshold track paints the tone axis, split at the thumb into the cells that become `1` and
+ * those that become `0`.
  */
 export function RenderModeFields({
   mode,
   rampDraft,
   threshold,
+  invert,
   onModeChange,
   onRampDraftChange,
   onThresholdChange,
 }: RenderModeFieldsProps) {
   const copy = studioCopy.renderMode
+  const thresholdEnds = invert ? copy.thresholdEnds.inverted : copy.thresholdEnds.plain
   const rampId = useId()
   const problem = rampProblem(mode, rampDraft)
   return (
@@ -61,6 +68,8 @@ export function RenderModeFields({
           min={MIN_THRESHOLD}
           max={MAX_THRESHOLD}
           value={threshold}
+          paint={<ThresholdPaint invert={invert} />}
+          ends={<SliderEnds start={thresholdEnds.start} end={thresholdEnds.end} />}
           onChange={onThresholdChange}
         />
       )}

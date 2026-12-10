@@ -1,12 +1,16 @@
 import { MAX_CELL_SIZE, MAX_FONT_SIZE, MIN_CELL_SIZE, MIN_FONT_SIZE } from './processing/bounds'
+import { samplingForMode } from './processing/protocol'
 import type { ColorModeName, ColourRole, RenderModeName } from './processing/protocol'
 import type { StudioSettings } from './processing/types'
+import { CellSizePaint } from './CellSizePaint'
+import { FontSizePaint } from './FontSizePaint'
+import { classicCropStart, cropZoneFrom } from './glyphCrop'
 import { studioCopy } from './locales/studioCopy'
 import { MotionFields } from './MotionFields'
 import type { MotionSetting } from './MotionFields'
 import { RenderModeFields } from './RenderModeFields'
 import { RenderStyleFields } from './RenderStyleFields'
-import { InspectorSection, SliderField } from './ui'
+import { InspectorSection, SliderEnds, SliderField } from './ui'
 
 export type SizeSetting = 'cellSize' | 'fontSize' | 'threshold'
 
@@ -33,7 +37,8 @@ export interface RenderingSectionProps {
 /**
  * The inspector's rendering settings in groups: style (the mode and the one control it reads),
  * size, colour, and motion for an animation. Every change applies at once; the artwork follows
- * through the automatic render.
+ * through the automatic render. In classic binary the font size track hatches the sizes whose
+ * glyphs the current cell size crops.
  */
 export function RenderingSection({
   settings,
@@ -54,6 +59,8 @@ export function RenderingSection({
 }: RenderingSectionProps) {
   const sections = studioCopy.inspector.sections
   const size = studioCopy.size
+  const cropStart =
+    samplingForMode(settings.mode) === 'classic' ? classicCropStart(settings.cellSize) : null
   return (
     <>
       <InspectorSection title={sections.style} className="style-section">
@@ -61,6 +68,7 @@ export function RenderingSection({
           mode={settings.mode}
           rampDraft={rampDraft}
           threshold={settings.threshold}
+          invert={settings.invert}
           onModeChange={onModeChange}
           onRampDraftChange={onRampDraftChange}
           onThresholdChange={(value) => onSizeChange('threshold', value)}
@@ -75,6 +83,8 @@ export function RenderingSection({
           min={MIN_CELL_SIZE}
           max={MAX_CELL_SIZE}
           value={settings.cellSize}
+          paint={<CellSizePaint />}
+          ends={<SliderEnds start={size.cellSizeEnds.start} end={size.cellSizeEnds.end} />}
           onChange={(value) => onSizeChange('cellSize', value)}
         />
         <SliderField
@@ -85,6 +95,16 @@ export function RenderingSection({
           min={MIN_FONT_SIZE}
           max={MAX_FONT_SIZE}
           value={settings.fontSize}
+          paint={<FontSizePaint cropStart={cropStart} />}
+          ends={
+            <SliderEnds
+              start={size.fontSizeEnds.start}
+              end={size.fontSizeEnds.end}
+              zone={
+                cropStart === null ? null : { label: size.cropped, from: cropZoneFrom(cropStart) }
+              }
+            />
+          }
           onChange={(value) => onSizeChange('fontSize', value)}
         />
       </InspectorSection>

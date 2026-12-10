@@ -288,7 +288,16 @@
     },
     "size": {
       "cellSize": "Cell size",
+      "cellSizeEnds": {
+        "start": "fine",
+        "end": "coarse"
+      },
       "fontSize": "Font size",
+      "fontSizeEnds": {
+        "start": "small",
+        "end": "large"
+      },
+      "cropped": "cropped",
       "unit": "px"
     },
     "renderMode": {
@@ -300,6 +309,16 @@
         "contour": "Contour"
       },
       "threshold": "Threshold",
+      "thresholdEnds": {
+        "plain": {
+          "start": "darker → 1",
+          "end": "lighter → 0"
+        },
+        "inverted": {
+          "start": "lighter → 1",
+          "end": "darker → 0"
+        }
+      },
       "ramp": "Ramp, least ink first"
     },
     "colour": {
@@ -313,16 +332,29 @@
       "hex": "{label} hex",
       "placeholder": "#RRGGBB",
       "contrast": "Contrast",
+      "contrastEnds": {
+        "start": "flat",
+        "middle": "unchanged",
+        "end": "punchy"
+      },
       "invert": "Invert tones"
     },
     "motion": {
       "legend": "Motion",
       "steadiness": {
-        "label": "Steadiness"
+        "label": "Steadiness",
+        "ends": {
+          "start": "flickery",
+          "end": "steady"
+        }
       },
       "smoothing": {
         "label": "Smoothing",
-        "unit": "%"
+        "unit": "%",
+        "ends": {
+          "start": "crisp",
+          "end": "smooth"
+        }
       },
       "compareLink": "See these settings compared on sample clips"
     }

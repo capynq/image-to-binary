@@ -406,6 +406,14 @@
         align-items: center;
         margin: 2px 0;
       }
+      .boot-ends {
+        display: flex;
+        justify-content: space-between;
+        height: 13px;
+        margin: -10px 0 3px;
+        font-size: 0.6875rem;
+        line-height: 13px;
+      }
       .boot-rows {
         display: grid;
         gap: 8px;
@@ -438,7 +446,7 @@
       }
       .boot-track {
         flex: 1 1 auto;
-        height: 6px;
+        height: 16px;
       }
       .boot-dock {
         flex: none;
@@ -651,6 +659,10 @@
                   ><span class="boot-bone">Threshold</span><span class="boot-bone">128</span></span
                 >
                 <span class="boot-slider"><span class="boot-track boot-bone"></span></span>
+                <span class="boot-ends"
+                  ><span class="boot-bone">darker → 1</span
+                  ><span class="boot-bone">lighter → 0</span></span
+                >
               </div>
               <div class="boot-section">
                 <span class="boot-section-heading"><span class="boot-bone">Size</span></span>
@@ -658,10 +670,16 @@
                   ><span class="boot-bone">Cell size</span><span class="boot-bone">12px</span></span
                 >
                 <span class="boot-slider"><span class="boot-track boot-bone"></span></span>
+                <span class="boot-ends"
+                  ><span class="boot-bone">fine</span><span class="boot-bone">coarse</span></span
+                >
                 <span class="boot-field"
                   ><span class="boot-bone">Font size</span><span class="boot-bone">16px</span></span
                 >
                 <span class="boot-slider"><span class="boot-track boot-bone"></span></span>
+                <span class="boot-ends"
+                  ><span class="boot-bone">small</span><span class="boot-bone">large</span></span
+                >
               </div>
               <div class="boot-section">
                 <span class="boot-section-heading"><span class="boot-bone">Colour</span></span>
@@ -697,6 +715,9 @@
                   ><span class="boot-bone">Contrast</span><span class="boot-bone">0</span></span
                 >
                 <span class="boot-slider"><span class="boot-track boot-bone"></span></span>
+                <span class="boot-ends"
+                  ><span class="boot-bone">flat</span><span class="boot-bone">punchy</span></span
+                >
                 <span class="boot-check"
                   ><span class="boot-box boot-bone"></span
                   ><span class="boot-bone">Invert tones</span></span

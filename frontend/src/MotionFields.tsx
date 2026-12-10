@@ -3,7 +3,8 @@ import { MAX_SMOOTHING, MAX_STEADINESS, MIN_SMOOTHING, MIN_STEADINESS } from './
 import { studioCopy } from './locales/studioCopy'
 import { NewTabLink } from './NewTabLink'
 import { SMOOTHING_STEP, STEADINESS_STEP } from './MotionFields.constants'
-import { InspectorSection, SliderField } from './ui'
+import { SteadinessPaint } from './SteadinessPaint'
+import { InspectorSection, SliderEnds, SliderField } from './ui'
 
 export type MotionSetting = 'steadiness' | 'smoothing'
 
@@ -49,6 +50,8 @@ export function MotionFields({
         max={MAX_STEADINESS}
         step={STEADINESS_STEP}
         value={steadiness}
+        paint={<SteadinessPaint />}
+        ends={<SliderEnds start={copy.steadiness.ends.start} end={copy.steadiness.ends.end} />}
         onChange={(value) => onChange('steadiness', value)}
       />
       <SliderField
@@ -60,6 +63,8 @@ export function MotionFields({
         max={MAX_SMOOTHING}
         step={SMOOTHING_STEP}
         value={smoothing}
+        paint={<span className="smoothing-paint" />}
+        ends={<SliderEnds start={copy.smoothing.ends.start} end={copy.smoothing.ends.end} />}
         onChange={(value) => onChange('smoothing', value)}
       />
     </InspectorSection>
