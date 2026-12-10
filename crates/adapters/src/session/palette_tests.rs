@@ -202,22 +202,51 @@ fn global_palette_frames_stay_close_to_the_rendered_colours() {
     }
 }
 
-#[test]
-fn a_track_that_does_not_fit_falls_back_to_per_frame_palettes() {
-    let mut session = session();
+fn frame_bytes() -> u64 {
     let cells = usize::try_from((WIDTH / CELL_SIZE) * (HEIGHT / CELL_SIZE)).unwrap();
-    let frame_bytes = u64::try_from(cells * std::mem::size_of::<SampleCell>()).unwrap();
+    u64::try_from(cells * std::mem::size_of::<SampleCell>()).unwrap()
+}
+
+fn set_track_limit(session: &mut Session, limit_bytes: u64) {
     session
         .live
         .as_mut()
         .unwrap()
         .track
-        .set_limit_bytes(frame_bytes * 2);
-    let bytes = export(&mut session, 1, source_colour());
-    let found = layout(&bytes);
+        .set_limit_bytes(limit_bytes);
+}
+
+fn drain_gif(session: &mut Session, generation: u64) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    while session.stage().unwrap() != Stage::Ready {
+        session.advance(g(generation), u64::MAX).unwrap();
+        for chunk in session.drain_export(g(generation)).unwrap() {
+            bytes.extend(chunk);
+        }
+    }
+    for chunk in session.finish_export(g(generation)).unwrap() {
+        bytes.extend(chunk);
+    }
+    bytes
+}
+
+fn assert_per_frame_palettes(bytes: &[u8]) {
+    let found = layout(bytes);
     assert_eq!(found.images, 5);
     assert_eq!(found.local_tables, 5);
-    assert_eq!(decode(&bytes).len(), 5);
+    assert_eq!(decode(bytes).len(), 5);
+}
+
+#[test]
+fn an_identity_track_that_cannot_fit_skips_tracking_and_uses_per_frame_palettes() {
+    let mut session = session();
+    set_track_limit(&mut session, frame_bytes() * 2);
+    let stage = session
+        .start_export_as(g(1), source_colour(), OutputKind::Gif)
+        .unwrap();
+    assert_eq!(stage, Stage::Encoding);
+    let bytes = drain_gif(&mut session, 1);
+    assert_per_frame_palettes(&bytes);
     assert_eq!(session.live.as_ref().unwrap().track.retained_bytes(), 0);
     let mut roomy = self::session();
     let global = export(&mut roomy, 1, source_colour());
@@ -225,13 +254,54 @@ fn a_track_that_does_not_fit_falls_back_to_per_frame_palettes() {
 }
 
 #[test]
-fn a_filtered_export_that_does_not_fit_still_fails_with_the_resource_limit() {
+fn an_identity_track_that_just_fits_is_tracked() {
     let mut session = session();
-    session.live.as_mut().unwrap().track.set_limit_bytes(1);
+    set_track_limit(&mut session, frame_bytes() * u64::from(FRAMES));
+    let stage = session
+        .start_export_as(g(1), source_colour(), OutputKind::Gif)
+        .unwrap();
+    assert_eq!(stage, Stage::Sampling);
+    let found = layout(&drain_gif(&mut session, 1));
+    assert_eq!((found.images, found.local_tables), (5, 0));
+}
+
+#[test]
+fn a_track_that_stops_fitting_while_sampling_falls_back_to_per_frame_palettes() {
+    let mut session = session();
+    let stage = session
+        .start_export_as(g(1), source_colour(), OutputKind::Gif)
+        .unwrap();
+    assert_eq!(stage, Stage::Sampling);
+    set_track_limit(&mut session, frame_bytes() * 2);
+    let bytes = drain_gif(&mut session, 1);
+    assert_per_frame_palettes(&bytes);
+    assert_eq!(session.live.as_ref().unwrap().track.retained_bytes(), 0);
+}
+
+#[test]
+fn a_filtered_export_that_cannot_fit_fails_before_sampling() {
+    let mut session = session();
+    set_track_limit(&mut session, 1);
+    let settings = source_colour().with_temporal(TemporalFilter::new(8).unwrap());
+    let error = session
+        .start_export_as(g(1), settings, OutputKind::Gif)
+        .unwrap_err();
+    assert_eq!(
+        error,
+        SessionError::Contract(ContractError::ResourceLimitExceeded)
+    );
+    assert_eq!(session.stage().unwrap(), Stage::Idle);
+    assert_eq!(session.live.as_ref().unwrap().track.retained_bytes(), 0);
+}
+
+#[test]
+fn a_filtered_export_that_stops_fitting_while_sampling_still_fails_with_the_resource_limit() {
+    let mut session = session();
     let settings = source_colour().with_temporal(TemporalFilter::new(8).unwrap());
     session
         .start_export_as(g(1), settings, OutputKind::Gif)
         .unwrap();
+    set_track_limit(&mut session, frame_bytes() * 2);
     let error = loop {
         if let Err(error) = session.advance(g(1), u64::MAX) {
             break error;

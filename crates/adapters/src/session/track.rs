@@ -9,7 +9,9 @@
 //! - `bytes` is the checked sum of `len * size_of::<SampleCell>()` over `grids` and never
 //!   exceeds the slot's limit.
 //! - At most one sampling task is in flight, for frame `grids.len()`, and it belongs to the
-//!   generation it was created for; a task of any other generation is discarded and restarted.
+//!   generation it was created for. It is dropped when its job is cancelled, when a newer job
+//!   that does not build a track is committed, and, at the next build, when it belongs to
+//!   another generation; a dropped task is restarted from its frame's first cell.
 //!
 //! Completed grids persist across jobs of the same key, including cancelled and superseded
 //! jobs. A different key replaces the whole track.
@@ -54,6 +56,10 @@ impl TrackKey {
             filter: settings.temporal,
         }
     }
+}
+
+fn cell_bytes() -> Option<u64> {
+    u64::try_from(size_of::<SampleCell>()).ok()
 }
 
 #[derive(Debug)]
@@ -104,11 +110,9 @@ impl TemporalTrack {
             Some(previous) => self.key.filter.derive(previous, fresh)?,
             None => fresh,
         };
-        let cell_bytes = u64::try_from(size_of::<SampleCell>())
-            .map_err(|_| ContractError::ArithmeticOverflow)?;
         let bytes = u64::try_from(stable.len())
             .ok()
-            .and_then(|cells| cells.checked_mul(cell_bytes))
+            .and_then(|cells| cells.checked_mul(cell_bytes()?))
             .ok_or(ContractError::ArithmeticOverflow)?;
         let total = self
             .bytes
@@ -206,6 +210,31 @@ impl TrackSlot {
             .map_or_else(Vec::new, |track| track.grids.clone())
     }
 
+    /// Whether a complete track for `key` over `frames` fits the byte limit, judged from the
+    /// grid sizes alone, before any frame is sampled.
+    ///
+    /// # Errors
+    ///
+    /// Returns a geometry error from the sampler or an arithmetic overflow.
+    pub(super) fn can_hold(
+        &self,
+        key: TrackKey,
+        frames: &[FrameSlot],
+    ) -> Result<bool, SessionError> {
+        let mut total = 0_u64;
+        for slot in frames {
+            let (columns, rows) =
+                slot.sampler
+                    .grid_size(key.cell_size, key.cell_height, key.sampling)?;
+            total = u64::from(columns)
+                .checked_mul(u64::from(rows))
+                .and_then(|cells| cells.checked_mul(cell_bytes()?))
+                .and_then(|bytes| total.checked_add(bytes))
+                .ok_or(ContractError::ArithmeticOverflow)?;
+        }
+        Ok(total <= self.limit_bytes)
+    }
+
     /// Builds the track for `key` until `goal` frames are complete or `budget` source pixels
     /// are spent, replacing a track with another key first. Returns the completed frame count.
     ///
@@ -237,7 +266,7 @@ impl TrackSlot {
         self.current = None;
     }
 
-    /// Drops the in-flight sampling task of a cancelled job; completed frames stay.
+    /// Drops the in-flight sampling task of a cancelled or superseded job; completed frames stay.
     pub(super) fn discard_pending(&mut self) {
         if let Some(track) = self.current.as_mut() {
             track.pending = None;

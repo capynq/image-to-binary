@@ -28,9 +28,11 @@ use crate::artwork_task::{export_error, PngTaskError, PngTaskLimits};
 /// screen limit; a frame's RGBA pixels are capped at `min(MAX_RENDER_ROW_BYTES, max_output_bytes)`,
 /// so at most one frame's RGBA pixels are alive; the encoder is created with the first frame's
 /// header. Source colour quantises each frame into its own palette and stores it in full, unless
-/// [`ArtworkGifTask::train_palette`] gives the export one global palette first. Behind a global palette the encoder also retains the previous frame's index plane and
-/// one scratch plane, `width * height` bytes each, for the whole export: frame 0 covers the
-/// canvas, every later frame covers only the bounding box of changed palette indices, and an
+/// [`ArtworkGifTask::train_palette`] gives the export one global palette first. Behind a global
+/// palette the encoder also retains up to three canvas-sized index planes for the whole export:
+/// the previous and current frames at `width * height` bytes each, and a delta plane that holds
+/// only the changed bounding box, so at most `width * height` bytes. Frame 0 covers the canvas,
+/// every later frame covers only the bounding box of changed palette indices, and an
 /// unchanged frame is one transparent pixel that keeps its delay. Compositing the stream
 /// reproduces full-canvas frames, and the frame count always equals the delay table's length.
 /// Encoded output is streamed through browser chunk storage, so one frame's compressed bytes must

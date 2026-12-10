@@ -652,12 +652,11 @@ impl ImageSession {
     ///
     /// `"gif"` encodes every frame of an animation in turn and needs an animated
     /// source and frame `0` or no frame. Its `Encoding` progress counts frames. With a
-    /// non-zero `steadiness` or `smoothing` an animation first builds every stable frame, reporting
-    /// `Sampling` with progress counted in frames, and a PNG or text export of one frame
-    /// builds the frames up to it. With a
     /// non-zero `steadiness` or `smoothing` an animation first builds every stable frame,
     /// reporting `Sampling` with progress counted in frames, and a PNG or text export of
-    /// one frame builds the frames up to it.
+    /// one frame builds the frames up to it. A source-colour GIF export always builds the
+    /// frame track first, with the identity filter when none is set, to train its single
+    /// palette.
     ///
     /// # Errors
     ///

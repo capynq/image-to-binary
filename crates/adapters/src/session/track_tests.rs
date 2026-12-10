@@ -491,6 +491,43 @@ fn a_gif_export_after_the_track_is_complete_starts_encoding() {
     assert_eq!(stage, Stage::Encoding);
 }
 
+fn session_with_pending_sampling(settings: PreviewSettings) -> Session {
+    let mut session = flicker_session();
+    session.start_preview_frame(g(0), 4, settings).unwrap();
+    session.advance(g(0), FRAME_READS + 3).unwrap();
+    assert_eq!(live(&session).track.completed(key_of(settings)), 1);
+    assert!(live(&session).track.has_pending());
+    session
+}
+
+#[test]
+fn an_identity_start_drops_the_stale_sampling_task_and_keeps_completed_frames() {
+    let settings = steady(BAND);
+    let mut session = session_with_pending_sampling(settings);
+    session.start_preview_frame(g(1), 0, plain()).unwrap();
+    assert!(!live(&session).track.has_pending());
+    assert_eq!(live(&session).track.completed(key_of(settings)), 1);
+}
+
+#[test]
+fn an_original_preview_drops_the_stale_sampling_task() {
+    let settings = steady(BAND);
+    let mut session = session_with_pending_sampling(settings);
+    session.start_original_preview_frame(g(1), 0).unwrap();
+    assert!(!live(&session).track.has_pending());
+    assert_eq!(live(&session).track.completed(key_of(settings)), 1);
+}
+
+#[test]
+fn a_newer_tracking_job_keeps_the_pending_task_until_it_advances() {
+    let settings = steady(BAND);
+    let mut session = session_with_pending_sampling(settings);
+    session.start_preview_frame(g(1), 4, settings).unwrap();
+    assert!(live(&session).track.has_pending());
+    session.advance(g(1), u64::MAX).unwrap();
+    assert!(!live(&session).track.has_pending());
+}
+
 #[test]
 fn the_identity_filter_and_stills_never_build_a_track() {
     let mut session = flicker_session();

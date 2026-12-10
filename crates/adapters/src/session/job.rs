@@ -11,8 +11,10 @@
 //! every frame and then encodes the stable grids instead of sampling. A source-colour GIF export
 //! always tracks, with the identity filter when none is set, because its one global palette is
 //! trained on every frame's grid; the call that completes the track trains it. When the identity
-//! track does not fit, that export releases the track and samples frame by frame with per-frame
-//! palettes instead.
+//! track cannot fit the byte limit, judged from the grid sizes at start, that export skips the
+//! track and samples frame by frame with per-frame palettes; a filtered export that cannot fit
+//! fails at start with [`ContractError::ResourceLimitExceeded`]. If the limit is reached while
+//! sampling anyway, the identity export releases the track and falls back the same way.
 
 use std::mem;
 use std::sync::Arc;
@@ -125,10 +127,13 @@ pub(super) struct Tracking {
 }
 
 impl Tracking {
-    /// Whether a track that does not fit can be dropped for per-frame sampling: only a GIF
-    /// export through the identity filter, whose frames need no stable grids.
-    fn can_sample_per_frame(&self) -> bool {
-        matches!(self.purpose, TrackPurpose::Gif(_)) && self.key.is_identity()
+    /// The GIF export to continue with per-frame sampling when the track does not fit. Only a
+    /// GIF export through the identity filter qualifies, because its frames need no stable grids.
+    fn into_per_frame_gif(self) -> Option<Box<GifExport>> {
+        match self.purpose {
+            TrackPurpose::Gif(export) if self.key.is_identity() => Some(export),
+            _ => None,
+        }
     }
 
     pub(super) fn new(
@@ -424,16 +429,22 @@ fn step_tracking(
     };
     let completed = match track.advance(tracking.key, frames, generation, budget, goal) {
         Ok(completed) => completed,
-        Err(SessionError::Contract(ContractError::ResourceLimitExceeded))
-            if tracking.can_sample_per_frame() =>
-        {
-            track.release();
-            return match tracking.purpose {
-                TrackPurpose::Gif(export) => Phase::Encoding(Box::new(ExportTask::Gif(export))),
-                TrackPurpose::Frame(..) => Phase::Failed(SessionError::Interrupted),
+        Err(error) => {
+            let over_limit = matches!(
+                error,
+                SessionError::Contract(ContractError::ResourceLimitExceeded)
+            );
+            return match over_limit
+                .then(|| (*tracking).into_per_frame_gif())
+                .flatten()
+            {
+                Some(export) => {
+                    track.release();
+                    Phase::Encoding(Box::new(ExportTask::Gif(export)))
+                }
+                None => Phase::Failed(error),
             };
         }
-        Err(error) => return Phase::Failed(error),
     };
     tracking.completed = u64::try_from(completed).unwrap_or(u64::MAX);
     if completed < goal {

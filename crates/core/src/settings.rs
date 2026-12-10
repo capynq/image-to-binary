@@ -12,7 +12,7 @@ pub enum Sampling {
 /// `Ascii` entries are ordered from least ink to most ink. `Block` uses the
 /// five block-density levels from space to full block. `Contour` draws `-`,
 /// `/`, `|` or `\` along strong edges between neighbouring cells and the
-/// default ASCII ramp elsewhere; it takes no ramp argument.
+/// flat contour ramp (`Ramp::CONTOUR_FLAT`) elsewhere; it takes no ramp argument.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RenderMode {
     Binary,

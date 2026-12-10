@@ -260,6 +260,21 @@ impl Sampler {
         }
     }
 
+    /// Returns the `(columns, rows)` of the grid a task with this geometry would produce,
+    /// without allocating it. It validates the geometry exactly as [`Sampler::task`] does.
+    ///
+    /// # Errors
+    ///
+    /// Returns a settings or arithmetic error.
+    pub fn grid_size(
+        &self,
+        cell_width: u8,
+        cell_height: u32,
+        sampling: Sampling,
+    ) -> Result<(u32, u32), ContractError> {
+        checked_dimensions(&self.source, cell_width, cell_height, sampling)
+    }
+
     /// Creates a resumable sampling task without consulting or mutating the cache.
     ///
     /// # Errors
@@ -438,6 +453,24 @@ impl Sampler {
     }
 }
 
+fn checked_dimensions(
+    source: &DecodedSource,
+    cell_width: u8,
+    cell_height: u32,
+    sampling: Sampling,
+) -> Result<(u32, u32), ContractError> {
+    if !(MIN_CELL_SIZE..=MAX_CELL_SIZE).contains(&cell_width) {
+        return Err(ContractError::InvalidSettings("cell_width"));
+    }
+    if !(1..=u32::from(MAX_SOURCE_CELL_HEIGHT)).contains(&cell_height) {
+        return Err(ContractError::InvalidSettings("cell_height"));
+    }
+    if sampling == Sampling::Classic && u32::from(cell_width) != cell_height {
+        return Err(ContractError::InvalidSettings("classic cell geometry"));
+    }
+    dimensions(source, cell_width, cell_height, sampling)
+}
+
 fn dimensions(
     source: &DecodedSource,
     cell_width: u8,
@@ -516,16 +549,7 @@ impl SamplingTask {
         sampling: Sampling,
         generation: Generation,
     ) -> Result<Self, ContractError> {
-        if !(MIN_CELL_SIZE..=MAX_CELL_SIZE).contains(&cell_width) {
-            return Err(ContractError::InvalidSettings("cell_width"));
-        }
-        if !(1..=u32::from(MAX_SOURCE_CELL_HEIGHT)).contains(&cell_height) {
-            return Err(ContractError::InvalidSettings("cell_height"));
-        }
-        if sampling == Sampling::Classic && u32::from(cell_width) != cell_height {
-            return Err(ContractError::InvalidSettings("classic cell geometry"));
-        }
-        let (width, height) = dimensions(&source, cell_width, cell_height, sampling)?;
+        let (width, height) = checked_dimensions(&source, cell_width, cell_height, sampling)?;
         let count = u64::from(width)
             .checked_mul(u64::from(height))
             .ok_or(ContractError::ArithmeticOverflow)?;

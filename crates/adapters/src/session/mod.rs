@@ -210,6 +210,15 @@ impl Live {
                 export.use_stable(self.track.grids(key))?;
                 Phase::Encoding(Box::new(ExportTask::Gif(export)))
             }
+            Some(key)
+                if self.track.completed(key) < self.frames.len()
+                    && !self.track.can_hold(key, &self.frames)? =>
+            {
+                if !key.is_identity() {
+                    return Err(ContractError::ResourceLimitExceeded.into());
+                }
+                Phase::Encoding(Box::new(ExportTask::Gif(export)))
+            }
             Some(key) => Phase::Tracking(Box::new(Tracking::new(
                 key,
                 TrackPurpose::Gif(export),
@@ -309,6 +318,9 @@ impl Live {
 
     fn commit(&mut self, generation: Generation, job: Job) -> Stage {
         let stage = job.phase.stage();
+        if !matches!(job.phase, Phase::Tracking(_)) {
+            self.track.discard_pending();
+        }
         self.newest = Some(generation.value());
         self.job = Some(job);
         stage

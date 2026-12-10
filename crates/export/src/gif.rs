@@ -233,10 +233,12 @@ enum ColorMapping {
 /// Incremental GIF encoder that owns its sink and writes one frame per call.
 ///
 /// Invariants: every call supplies exactly `width * height` RGBA8 pixels; the canvas never
-/// changes between frames; frames use disposal `Keep`. A global-palette stream retains the index
-/// plane of the previous frame and one scratch plane, each `width * height` bytes, so every
-/// frame after the first can store only its changed region under [`GifFrames::Changed`]; the
-/// composited canvas after each frame equals that frame's full index plane. Per-frame palettes
+/// changes between frames; frames use disposal `Keep`. A global-palette stream retains up to three
+/// index planes for its whole life: the previous frame and the current frame, each exactly
+/// `width * height` bytes, and a delta plane that holds only the changed bounding box of the
+/// frame being written, so at most `width * height` bytes. Every frame after the first can then
+/// store only its changed region under [`GifFrames::Changed`]; the composited canvas after each
+/// frame equals that frame's full index plane. Per-frame palettes
 /// retain nothing between frames. Dropping an unfinished encoder discards the stream; callers
 /// must also discard bytes already written.
 pub struct GifStreamEncoder<W: Write + 'static> {
