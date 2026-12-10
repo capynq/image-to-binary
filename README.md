@@ -227,8 +227,12 @@ colour, plus one transparent entry, so each frame's anti-aliased blends map to
 their nearest entry. Every frame after the first stores only the rectangle of
 pixels that changed from the previous frame, and a frame that did not change is
 a single transparent pixel with its delay, so playback shows the same pixels as
-full frames in a smaller file. Source colour quantises each frame on its own,
-so its colours can differ slightly from the preview.
+full frames in a smaller file. Source colour trains one palette of 255 colours,
+plus the transparent entry, on every frame's cell colours and their blends with
+the background, and stores changed regions the same way, so colours stay steady
+between frames and can differ slightly from the preview. If the sampled grids of
+all frames do not fit in 256 MiB, source colour falls back to quantising each
+frame on its own and storing it in full.
 
 Browser downloads are named after the source (for example `png-binary.png`).
 

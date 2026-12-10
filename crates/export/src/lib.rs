@@ -2,6 +2,7 @@
 
 mod counting;
 mod gif;
+mod palette;
 
 use std::fmt;
 use std::io::{self, Write};
@@ -14,6 +15,7 @@ use image_to_binary_core::{Cancellation, ContractError, Generation};
 pub use gif::{
     GifColors, GifExportPlan, GifFrames, GifRepeat, GifStreamEncoder, SOURCE_QUANTIZATION_SPEED,
 };
+pub use palette::{GifPalette, MAX_PALETTE_ENTRIES};
 
 const MAX_ROW_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_BROWSER_CHUNK_BYTES: usize = 1024 * 1024;

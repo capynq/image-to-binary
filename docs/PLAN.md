@@ -2623,7 +2623,9 @@ Shared design:
   `ResourceLimitExceeded`. Mode, threshold, tone and colour changes keep the
   track.
 - **Identity.** Steadiness 0 with smoothing 0 is the identity filter: stills
-  and those settings never build a track and stay byte-identical to Phase 9.
+  and those settings never build a track for preview, PNG or text, which stay
+  byte-identical to Phase 9. A source-colour GIF export always builds a track,
+  with the identity filter when none is set, to train its palette.
 - **GIF frames.** Frame 0 is full. Every later frame covers the bounding box
   of changed palette indices, and unchanged pixels inside it use a
   transparent index. Decoding with compositing must give pixels equal to
@@ -2819,8 +2821,49 @@ Proposed commit title: `feat: use one palette per source-colour GIF`
 
 Completion checklist:
 
-- [ ] Global palette implemented.
-- [ ] Tests, visual check and harness numbers recorded.
+- [x] Global palette implemented.
+- [x] Tests, visual check and harness numbers recorded.
+
+Validation: a source-colour GIF export always completes a track first (an
+identity track when no filter is set; `gif_track_key` in the session, previews
+keep `track_key`) and trains its palette in the call that completes it.
+`source_palette_samples` (processing) emits the background, then per retained
+cell its matted glyph colour and that colour's blends with the background at
+12, 25, 37, 50, 62, 75 and 87 percent coverage, with a deterministic stride
+capping the cells at 250,000. `GifPalette::train` (export, new direct
+dependency `color_quant =1.1.0`, already locked through `gif`) uses the exact
+distinct colours, sorted, when there are at most 255, otherwise a 255-colour
+NeuQuant network at a sample factor derived from the sample count (200,000
+target steps, at least 30,000 by cycling small sets) with the entry nearest the
+background replaced by the exact background. Pixels map to the nearest entry
+through a 65,536-slot direct-mapped cache that never changes the result; the
+256th index is the transparent index; both frame policies work on indices.
+`GifColors` and `GifExportPlan` are no longer `Copy` because a palette is data.
+If the identity track exceeds its 256 MiB cap the track is released and the
+export samples frame by frame with per-frame palettes and full frames, as
+before; a filtered export that does not fit still fails with
+`ResourceLimitExceeded`. Tests: determinism across sessions and reruns, global
+palette of at most 256 entries with no local tables, composited Changed equal to
+Full for exact and trained palettes, frames close to the rendered colours, the
+fallback through `set_limit_bytes`, the filtered failure, monochrome identity
+export still building no track, and `ArtworkGifTask::train_palette` states. No
+earlier test needed a change for the identity track; tests that used `Copy`
+colours clone them. Mean squared error against the exact PNG render (every
+fourth frame, per channel) for the old per-frame palettes, the new identity
+export and `steady`: candle-flame 9.3, 3.9 and 3.9; earth-spin 3.7, 2.5 and
+2.6; kitten-knight 1.9, 2.0 and 1.9; race-horse 0.0 for all. Three blend levels
+left kitten-knight at 2.3, so seven were used. Frame 20 of kitten-knight and
+earth-spin shows no visible banding against `before` (images under ignored
+`docs/reports/phase10-visual/`). Harness bytes and mean share of pixels that
+change per frame after palette quantisation (Phase 9 baseline bytes): `steady`
+candle-flame 149,132 / 1.72 % (1,488,407), earth-spin 580,197 / 31.91 %
+(710,761), kitten-knight 1,430,673 / 12.53 % (3,087,569), race-horse
+205,409 / 22.52 % (362,759); `smooth` 81,955 / 0.75 %, 463,321 / 23.31 %,
+1,194,821 / 8.47 %, 166,889 / 16.10 %. The same `steady` exports with full
+frames (temporary run) were 1,395,191, 658,880, 3,055,684 and 372,693 bytes, so
+delta frames cut them by 9.4x, 1.1x, 2.1x and 1.8x; they never lost on a
+source-colour sample. The noisy change heatmaps are still smaller as full
+frames, so the harness writes them that way.
 
 ### 10.6 Add the contour glyph mode
 

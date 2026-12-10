@@ -2,6 +2,7 @@
 
 mod decode;
 mod original;
+mod palette;
 mod renderer;
 mod sampling;
 mod style;
@@ -12,6 +13,7 @@ pub use decode::{
     DecodedSource, LoopCount, NativeFormat, MAX_ANIMATION_FRAMES,
 };
 pub use original::{OriginalPreviewTask, ORIGINAL_PREVIEW_MAX_EDGE};
+pub use palette::source_palette_samples;
 pub use renderer::{
     cell_glyph, AspectGeometry, PreviewAdvance, PreviewTask, RenderError, RenderOptions,
     RenderedFrame, Renderer, RendererCacheStats, MAX_RENDER_ROW_BYTES, MAX_TEXT_GLYPH_BYTES,

@@ -9,10 +9,11 @@ use std::sync::Arc;
 use image_to_binary_core::{Cancellation, ContractError, Generation, Progress};
 use image_to_binary_export::{
     browser_chunk_channel, BrowserChunkDrain, BrowserChunkWriter, GifColors, GifExportPlan,
-    GifRepeat, GifStreamEncoder,
+    GifPalette, GifRepeat, GifStreamEncoder,
 };
 use image_to_binary_processing::{
-    ColorMode, LoopCount, RenderOptions, Renderer, Rgb, SampleGrid, MAX_RENDER_ROW_BYTES,
+    source_palette_samples, ColorMode, LoopCount, RenderOptions, Renderer, Rgb, SampleGrid,
+    MAX_RENDER_ROW_BYTES,
 };
 
 use crate::artwork_task::{export_error, PngTaskError, PngTaskLimits};
@@ -26,7 +27,8 @@ use crate::artwork_task::{export_error, PngTaskError, PngTaskLimits};
 /// Invariants: every frame has the same canvas size, fixed by the first frame and within the GIF
 /// screen limit; a frame's RGBA pixels are capped at `min(MAX_RENDER_ROW_BYTES, max_output_bytes)`,
 /// so at most one frame's RGBA pixels are alive; the encoder is created with the first frame's
-/// header. Behind a global palette the encoder also retains the previous frame's index plane and
+/// header. Source colour quantises each frame into its own palette and stores it in full, unless
+/// [`ArtworkGifTask::train_palette`] gives the export one global palette first. Behind a global palette the encoder also retains the previous frame's index plane and
 /// one scratch plane, `width * height` bytes each, for the whole export: frame 0 covers the
 /// canvas, every later frame covers only the bounding box of changed palette indices, and an
 /// unchanged frame is one transparent pixel that keeps its delay. Compositing the stream
@@ -61,7 +63,10 @@ struct ActiveGif {
     frame: Option<FrameRender>,
 }
 
-#[derive(Clone, Copy)]
+/// Most cells, across all frames, that train the global palette of a source-colour export.
+const PALETTE_SAMPLE_CELLS: usize = 250_000;
+
+#[derive(Clone)]
 struct GifPlanSettings {
     max_encoded_bytes: u64,
     repeat: GifRepeat,
@@ -81,7 +86,7 @@ impl ArtworkGifTask {
     ///
     /// The colour policy follows `options.style`: monochrome uses the two style colours as one
     /// global palette with changed-region frames, and source colour quantises each frame into
-    /// its own palette and stores it in full.
+    /// its own palette and stores it in full until [`Self::train_palette`] replaces that policy.
     ///
     /// # Errors
     ///
@@ -153,6 +158,48 @@ impl ArtworkGifTask {
                 active.frame.is_none() && self.progress.completed() < self.progress.total()
             }
             _ => false,
+        }
+    }
+
+    /// Returns true while this is a source-colour export that has not been given a global palette
+    /// and has not started its first frame.
+    #[must_use]
+    pub fn wants_palette(&self) -> bool {
+        matches!(
+            &self.state,
+            GifState::Active(active)
+                if active.canvas.is_none() && active.plan.colors == GifColors::Source
+        )
+    }
+
+    /// Trains one global palette on every colour `grids` can paint under the task's style and
+    /// switches the export to it: later frames map to that palette and store only changed
+    /// regions. `grids` holds the stable grids of all frames in order, so the palette, and with it
+    /// the whole stream, depends only on them, the style and the sample cap.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ContractError::InvalidProgress`] without changing state when the task is not
+    /// waiting for a palette, see [`Self::wants_palette`]. A sample or training failure, such as
+    /// [`ContractError::ResourceLimitExceeded`], is terminal.
+    pub fn train_palette(&mut self, grids: &[Arc<SampleGrid>]) -> Result<(), PngTaskError> {
+        self.ensure_open()?;
+        if !self.wants_palette() {
+            return Err(PngTaskError::Contract(ContractError::InvalidProgress));
+        }
+        let GifState::Active(active) = &mut self.state else {
+            return Err(PngTaskError::Terminated);
+        };
+        let background = active.options.style.background;
+        let result = source_palette_samples(grids, background, PALETTE_SAMPLE_CELLS)
+            .map_err(PngTaskError::Contract)
+            .and_then(|samples| GifPalette::train(&samples, rgb(background)).map_err(export_error));
+        match result {
+            Ok(palette) => {
+                active.plan.colors = GifColors::Palette(palette);
+                Ok(())
+            }
+            Err(error) => Err(self.fail(error)),
         }
     }
 
@@ -342,7 +389,7 @@ impl ActiveGif {
                     height,
                     self.plan.max_encoded_bytes,
                     self.plan.repeat,
-                    self.plan.colors,
+                    self.plan.colors.clone(),
                 )
                 .map_err(export_error)?;
                 let writer = self
@@ -600,6 +647,55 @@ mod tests {
         assert_eq!(frames[1].buffer(), alone(&moved).buffer());
         assert_eq!(frames[2].buffer(), frames[0].buffer());
         assert_ne!(frames[0].buffer(), frames[1].buffer());
+    }
+
+    fn source_task(delays: Vec<u16>) -> ArtworkGifTask {
+        let mut options = options();
+        options.style.color = ColorMode::Source;
+        ArtworkGifTask::new(
+            Renderer::new().unwrap(),
+            options,
+            GENERATION,
+            delays,
+            LoopCount::Infinite,
+            limits(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn only_a_source_colour_task_before_its_first_frame_takes_a_palette() {
+        let grids = [sampled(40, 30), sampled(40, 30)];
+        let mut monochrome = task(vec![5, 5], limits());
+        assert!(!monochrome.wants_palette());
+        assert!(matches!(
+            monochrome.train_palette(&grids),
+            Err(PngTaskError::Contract(ContractError::InvalidProgress))
+        ));
+        assert!(monochrome.needs_grid());
+
+        let mut source = source_task(vec![5, 5]);
+        assert!(source.wants_palette());
+        source.train_palette(&grids).unwrap();
+        assert!(!source.wants_palette());
+        assert!(matches!(
+            source.train_palette(&grids),
+            Err(PngTaskError::Contract(ContractError::InvalidProgress))
+        ));
+        let bytes = run(&mut source, &grids, u64::MAX).unwrap();
+        assert_eq!(composited(&bytes).len(), 2);
+
+        let mut started = source_task(vec![5, 5]);
+        started.begin_frame(GENERATION, sampled(40, 30)).unwrap();
+        assert!(!started.wants_palette());
+    }
+
+    #[test]
+    fn grids_with_no_cells_still_give_a_background_only_palette() {
+        let mut source = source_task(vec![5]);
+        source.train_palette(&[]).unwrap();
+        assert!(!source.wants_palette());
+        assert!(source.needs_grid());
     }
 
     #[test]

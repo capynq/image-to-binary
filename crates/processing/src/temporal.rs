@@ -8,8 +8,9 @@ use crate::{SampleCell, SampleGrid};
 ///
 /// Invariants: `steadiness` lies in `0..=MAX_STEADINESS` and `smoothing`, in percent, in
 /// `0..=MAX_SMOOTHING`. The filter with every field zero is the identity:
-/// [`TemporalFilter::derive`] then returns the fresh grid unchanged, and callers skip the
-/// temporal track altogether.
+/// [`TemporalFilter::derive`] then returns the fresh grid unchanged. Callers skip the
+/// temporal track for it, except a source-colour GIF export, which builds an identity track to
+/// train its palette.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct TemporalFilter {
     steadiness: u8,

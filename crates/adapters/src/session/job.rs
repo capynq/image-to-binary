@@ -8,7 +8,11 @@
 //! An animation read through a temporal filter first spends its budget in `Tracking`, which reports
 //! as [`Stage::Sampling`] and counts completed track frames out of all frames. A preview or raster
 //! export continues once the track holds its frame; a GIF export continues once the track holds
-//! every frame and then encodes the stable grids instead of sampling.
+//! every frame and then encodes the stable grids instead of sampling. A source-colour GIF export
+//! always tracks, with the identity filter when none is set, because its one global palette is
+//! trained on every frame's grid; the call that completes the track trains it. When the identity
+//! track does not fit, that export releases the track and samples frame by frame with per-frame
+//! palettes instead.
 
 use std::mem;
 use std::sync::Arc;
@@ -121,6 +125,12 @@ pub(super) struct Tracking {
 }
 
 impl Tracking {
+    /// Whether a track that does not fit can be dropped for per-frame sampling: only a GIF
+    /// export through the identity filter, whose frames need no stable grids.
+    fn can_sample_per_frame(&self) -> bool {
+        matches!(self.purpose, TrackPurpose::Gif(_)) && self.key.is_identity()
+    }
+
     pub(super) fn new(
         key: TrackKey,
         purpose: TrackPurpose,
@@ -222,7 +232,7 @@ pub(super) struct FrameSampling {
 
 /// A GIF export across all frames. It holds the frame's sampling task only while that frame
 /// samples, and the frame's grid only while it renders; both are released before the next frame.
-/// Behind a temporal filter it holds the track's stable grids instead and never samples.
+/// Behind a track it holds the track's stable grids instead and never samples.
 #[derive(Debug)]
 pub(super) struct GifExport {
     task: ArtworkGifTask,
@@ -241,9 +251,23 @@ impl GifExport {
         }
     }
 
-    /// Switches the export to read `grids`, one per frame in order, instead of sampling.
-    pub(super) fn use_stable(&mut self, grids: Vec<Arc<SampleGrid>>) {
+    /// Whether the export needs its global palette trained before its first frame.
+    pub(super) fn wants_palette(&self) -> bool {
+        self.task.wants_palette()
+    }
+
+    /// Switches the export to read `grids`, one per frame in order, instead of sampling. A
+    /// source-colour export first trains its global palette on them.
+    ///
+    /// # Errors
+    ///
+    /// Returns the palette training failure, which is terminal for the export.
+    pub(super) fn use_stable(&mut self, grids: Vec<Arc<SampleGrid>>) -> Result<(), SessionError> {
+        if self.task.wants_palette() {
+            self.task.train_palette(&grids)?;
+        }
         self.stable = grids;
+        Ok(())
     }
 
     /// Spends `budget` on the awaited frame: its sampling when no grid is held yet, otherwise
@@ -387,18 +411,28 @@ fn step_sampling(
 }
 
 fn step_tracking(
-    mut tracking: Box<Tracking>,
+    tracking: Box<Tracking>,
     frames: &[FrameSlot],
     track: &mut TrackSlot,
     renderer: &mut Renderer,
     (generation, frame, budget): (Generation, usize, u64),
 ) -> Phase {
+    let mut tracking = tracking;
     let goal = match tracking.purpose {
         TrackPurpose::Frame(..) => frame.saturating_add(1),
         TrackPurpose::Gif(_) => frames.len(),
     };
     let completed = match track.advance(tracking.key, frames, generation, budget, goal) {
         Ok(completed) => completed,
+        Err(SessionError::Contract(ContractError::ResourceLimitExceeded))
+            if tracking.can_sample_per_frame() =>
+        {
+            track.release();
+            return match tracking.purpose {
+                TrackPurpose::Gif(export) => Phase::Encoding(Box::new(ExportTask::Gif(export))),
+                TrackPurpose::Frame(..) => Phase::Failed(SessionError::Interrupted),
+            };
+        }
         Err(error) => return Phase::Failed(error),
     };
     tracking.completed = u64::try_from(completed).unwrap_or(u64::MAX);
@@ -412,10 +446,10 @@ fn step_tracking(
                 .unwrap_or_else(Phase::Failed),
             None => Phase::Failed(SessionError::Interrupted),
         },
-        TrackPurpose::Gif(mut export) => {
-            export.use_stable(track.grids(key));
-            Phase::Encoding(Box::new(ExportTask::Gif(export)))
-        }
+        TrackPurpose::Gif(mut export) => match export.use_stable(track.grids(key)) {
+            Ok(()) => Phase::Encoding(Box::new(ExportTask::Gif(export))),
+            Err(error) => Phase::Failed(error),
+        },
     }
 }
 

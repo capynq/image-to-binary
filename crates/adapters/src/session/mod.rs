@@ -32,6 +32,8 @@ mod frame;
 mod job;
 mod limits;
 #[cfg(test)]
+mod palette_tests;
+#[cfg(test)]
 mod parity_tests;
 mod plan;
 mod settings;
@@ -200,10 +202,12 @@ impl Live {
             EXPORT_LIMITS,
         )?;
         let mut export = Box::new(GifExport::new(task, frame));
-        let phase = match self.track_key(settings, frame.cell_height) {
+        let phase = match self.gif_track_key(settings, frame.cell_height, export.wants_palette()) {
             None => Phase::Encoding(Box::new(ExportTask::Gif(export))),
-            Some(key) if self.track.completed(key) >= self.frames.len() => {
-                export.use_stable(self.track.grids(key));
+            Some(key)
+                if !export.wants_palette() && self.track.completed(key) >= self.frames.len() =>
+            {
+                export.use_stable(self.track.grids(key))?;
                 Phase::Encoding(Box::new(ExportTask::Gif(export)))
             }
             Some(key) => Phase::Tracking(Box::new(Tracking::new(
@@ -226,6 +230,20 @@ impl Live {
     fn track_key(&self, settings: PreviewSettings, cell_height: u32) -> Option<TrackKey> {
         (!self.delays_centiseconds.is_empty() && !settings.temporal.is_identity())
             .then(|| TrackKey::new(settings, cell_height))
+    }
+
+    /// The track key of a GIF export: the preview key, plus the identity-filter key for a
+    /// source-colour export, whose global palette is trained on the track's grids. The training
+    /// runs in the job's first advance, never in `start`.
+    fn gif_track_key(
+        &self,
+        settings: PreviewSettings,
+        cell_height: u32,
+        wants_palette: bool,
+    ) -> Option<TrackKey> {
+        (!self.delays_centiseconds.is_empty()
+            && (wants_palette || !settings.temporal.is_identity()))
+        .then(|| TrackKey::new(settings, cell_height))
     }
 
     fn tracked_phase(

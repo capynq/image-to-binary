@@ -4,7 +4,9 @@
 //! Usage: `temporal_compare <input_dir> <output_dir> [variant_id ...]`.
 //!
 //! Per sample and variant it writes `<stem>/<variant>.gif`, the change heatmap
-//! `<stem>/<variant>-changes.gif` and a `<stem>/<variant>.json` entry. `manifest.json` is rebuilt
+//! `<stem>/<variant>-changes.gif` and a `<stem>/<variant>.json` entry. The heatmap is written with
+//! full frames, which are smaller than delta frames for its noise-like masks; the `heat delta` and
+//! `heat full` columns print both sizes. `manifest.json` is rebuilt
 //! from every entry on disk, so variants produced by earlier runs survive later runs that only
 //! regenerate other variants.
 
@@ -118,7 +120,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     fs::create_dir_all(&output)?;
     println!(
         "{:<16} {:<10} {:>10} {:>9} {:>11} {:>11}",
-        "sample", "variant", "bytes", "change", "heat", "heat full"
+        "sample", "variant", "bytes", "change", "heat delta", "heat full"
     );
     for sample in sample_files(&input)? {
         run_sample(&sample, &output, &variants)?;
@@ -184,8 +186,8 @@ fn run_sample(sample: &Path, output: &Path, variants: &[&Variant]) -> Result<(),
         let measured = measure(&exported)?;
         fs::write(dir.join(format!("{}.gif", variant.id)), &exported)?;
         let repeat = loop_of(&encoded)?;
-        let heatmap = encode_heatmap(&measured, repeat, GifFrames::Changed)?;
-        let heatmap_full = encode_heatmap(&measured, repeat, GifFrames::Full)?.len();
+        let heatmap_changed = encode_heatmap(&measured, repeat, GifFrames::Changed)?.len();
+        let heatmap = encode_heatmap(&measured, repeat, GifFrames::Full)?;
         fs::write(dir.join(format!("{}-changes.gif", variant.id)), &heatmap)?;
         fs::write(
             dir.join(format!("{}.json", variant.id)),
@@ -197,8 +199,8 @@ fn run_sample(sample: &Path, output: &Path, variants: &[&Variant]) -> Result<(),
             variant.id,
             measured.bytes,
             mean(&measured.shares) * 100.0,
-            heatmap.len(),
-            heatmap_full
+            heatmap_changed,
+            heatmap.len()
         );
     }
     Ok(())

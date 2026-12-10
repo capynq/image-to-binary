@@ -42,6 +42,10 @@ pub(super) struct TrackKey {
 }
 
 impl TrackKey {
+    pub(super) fn is_identity(self) -> bool {
+        self.filter.is_identity()
+    }
+
     pub(super) fn new(settings: PreviewSettings, cell_height: u32) -> Self {
         Self {
             cell_size: settings.cell_size,
@@ -226,6 +230,11 @@ impl TrackSlot {
             return Err(SessionError::Interrupted);
         };
         track.advance(frames, generation, budget, goal, limit)
+    }
+
+    /// Drops the held track and every grid and pending task in it.
+    pub(super) fn release(&mut self) {
+        self.current = None;
     }
 
     /// Drops the in-flight sampling task of a cancelled job; completed frames stay.
